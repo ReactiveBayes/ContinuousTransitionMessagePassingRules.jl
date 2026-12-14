@@ -1,7 +1,8 @@
 name: Weekly
 
-# Once a week, the suite on the latest Julia with the latest release of every dependency, which
-# no Manifest pins: a package that sees no commit still learns when a dependency breaks it.
+# Once a week, the suite and the documentation on the latest Julia with the latest release of
+# every dependency, which no Manifest pins: a package that sees no commit still learns when a
+# dependency breaks it, or breaks its documentation, such as a site whose names it links to.
 on:
   schedule:
     - cron: '0 8 * * 1' # Mondays, 08:00 UTC
@@ -28,3 +29,17 @@ jobs:
         env:
           TEST_ALL: 'true'
           JULIA_FASTCHOLESKY_THROW_ERROR_NON_SYMMETRIC: '1'
+
+  docs:
+    name: Documentation
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1'
+      - uses: julia-actions/cache@v3
+      # Builds `docs/make.jl`, which runs the doctests and every example and resolves the links
+      # to other sites. It is given no token, so `deploydocs` deploys nothing.
+      - run: make docs
