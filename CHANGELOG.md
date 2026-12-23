@@ -6,6 +6,8 @@ All notable changes to ContinuousTransitionMessagePassingRules.jl are documented
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-23
+
 ### Breaking
 
 - `CTVMP` differentiates `f` through DifferentiationInterface, and ForwardDiff is no longer a
@@ -94,6 +96,8 @@ The first release: the ContinuousTransition node, a transition through a matrix 
 [ReactiveMP](https://github.com/ReactiveBayes/ReactiveMP.jl) repository, whose history this
 repository keeps.
 
-[Unreleased]: https://github.com/ReactiveBayes/ContinuousTransitionMessagePassingRules.jl/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/ReactiveBayes/ContinuousTransitionMessagePassingRules.jl/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/ReactiveBayes/ContinuousTransitionMessagePassingRules.jl/compare/v1.2.0...v2.0.0
+[1.2.0]: https://github.com/ReactiveBayes/ContinuousTransitionMessagePassingRules.jl/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/ReactiveBayes/ContinuousTransitionMessagePassingRules.jl/releases/tag/v1.1.0
 [1.0.0]: https://github.com/ReactiveBayes/ContinuousTransitionMessagePassingRules.jl/releases/tag/v1.0.0

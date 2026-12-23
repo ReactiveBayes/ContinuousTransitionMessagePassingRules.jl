@@ -10,7 +10,7 @@ CI_ENV := TEST_ALL=true JULIA_FASTCHOLESKY_THROW_ERROR_NON_SYMMETRIC=1
 test_args ?=
 TEST_ARGS := $(if $(test_args),test_args = split("$(test_args)") .|> string,)
 
-.PHONY: help test test-fast format check-format docs docs-serve clean
+.PHONY: help test test-fast format check-format docs docs-serve bump clean
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) \
@@ -34,6 +34,18 @@ docs: ## Build the documentation into docs/build, running every example and doct
 
 docs-serve: ## Build and serve the documentation with live reload
 	$(JULIA) --project=docs -e 'import Pkg; Pkg.instantiate(); using LiveServer; servedocs()'
+
+# `make bump 2.0.0` and `make bump version=2.0.0` are the same: a word after `bump` is taken as
+# the version, and is given a rule that does nothing so that make does not look for such a target.
+ifeq (bump,$(firstword $(MAKECMDGOALS)))
+  BUMP_WORDS := $(wordlist 2,$(words $(MAKECMDGOALS)),$(MAKECMDGOALS))
+  version ?= $(firstword $(BUMP_WORDS))
+  $(eval $(BUMP_WORDS):;@:)
+endif
+
+bump: ## Release a version: make bump major|minor|patch|X.Y.Z (Project.toml and CHANGELOG.md, no commit)
+	@test -n "$(version)" -a $(words $(BUMP_WORDS)) -le 1 || { echo "usage: make bump major|minor|patch|X.Y.Z"; exit 2; }
+	$(JULIA) --startup-file=no scripts/bump.jl $(version)
 
 clean: ## Remove the documentation build and coverage files
 	rm -rf docs/build lcov.info
