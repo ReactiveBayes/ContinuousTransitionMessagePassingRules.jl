@@ -38,7 +38,7 @@ using LinearAlgebra: tr, logdet, lu, lu!, ldiv!, mul!, kron, I, cholesky!, Symme
 import DifferentiationInterface, ADTypes
 import ForwardDiff # the default backend: loading it activates DifferentiationInterface's extension
 using ADTypes: AbstractADType, AutoForwardDiff, AutoSparse
-using SparseArrays: SparseMatrixCSC, rowvals, nonzeros, nzrange
+using SparseArrays: SparseMatrixCSC, sparse, rowvals, nonzeros, nzrange
 using MessagePassingRulesBase: add_outer, trace_product, negate!!, gaussian_cross_moment, gaussian_average_energy
 
 export ContinuousTransition, CTransition, CTVMP

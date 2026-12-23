@@ -304,13 +304,19 @@ function ct_affine_jacobian(f, a::AbstractVector{T}) where {T}
     e = zeros(T, length(a))
     O = Matrix(f(e))
     ny, nx = size(O)
-    J = zeros(eltype(O), ny * nx, length(a))
+    # Gathered by its non-zero entries, never as a dense `ny nx × da` matrix: without a cache this
+    # runs for every q(a).
+    rows, cols, vals = Int[], Int[], eltype(O)[]
     for α in eachindex(e)
         e[α] = one(T)
-        J[:, α] .= vec(f(e)) .- vec(O)
+        column = f(e)
+        for r in eachindex(O)
+            v = column[r] - O[r]
+            iszero(v) || (push!(rows, r); push!(cols, α); push!(vals, v))
+        end
         e[α] = zero(T)
     end
-    return CTJacobian(J, ny, nx), O
+    return CTJacobian(sparse(rows, cols, vals, ny * nx, length(a)), ny, nx), O
 end
 
 # `O + [(Fᵢ a)ᵀ]ᵢ`, the matrix of an affine `f` from its Jacobian.

@@ -72,7 +72,7 @@ function ctvmp_benchmark()
         ("strip convolution 2 × 24", convolution((2, 24, 1), (2, 3); pad = (0, 1))), ("companion strip, width 24", companion(24)),
         ("convolution 14 × 14, kernel 3 × 3", convolution((14, 14, 1), (3, 3))),
     )
-    @printf("%-34s %5s %5s %5s | %10s %10s %14s %14s %14s | %10s\n", "case", "ny", "nx", "da", "default", "cache", "linear, cache", "sparse", "sparse, detect", "LCTVMP")
+    @printf("%-34s %5s %5s %5s | %10s %10s %10s %14s %14s %14s | %10s\n", "case", "ny", "nx", "da", "default", "linear", "cache", "linear, cache", "sparse", "sparse, detect", "LCTVMP")
     for (name, (f, da, linear)) in cases
         ny, nx = size(f(zeros(da)))
         inputs = map(1:2) do _
@@ -84,10 +84,10 @@ function ctvmp_benchmark()
                 qW = linear === nothing ? PointMass(Matrix(Diagonal(1 .+ 3 .* rand(rng, ny)))) : Wishart(ny + 3.0, spd(ny) / (ny + 3)),
             )
         end
-        algorithms = (CTVMP(f), CTVMP(f; cache = true), CTVMP(f; linear = true, cache = true), CTVMP(f; backend = sparse_backend), CTVMP(f; backend = sparse_backend, linear = :detect))
+        algorithms = (CTVMP(f), CTVMP(f; linear = true), CTVMP(f; cache = true), CTVMP(f; linear = true, cache = true), CTVMP(f; backend = sparse_backend), CTVMP(f; backend = sparse_backend, linear = :detect))
         times = map(algorithm -> ctvmp_time(ContinuousTransition, algorithm, inputs), algorithms)
         reference = linear === nothing ? "" : @sprintf("%.3f", ctvmp_time(LinearContinuousTransition, linear, inputs))
-        @printf("%-34s %5d %5d %5d | %10.3f %10.3f %14.3f %14.3f %14.3f | %10s\n", name, ny, nx, da, times..., reference)
+        @printf("%-34s %5d %5d %5d | %10.3f %10.3f %10.3f %14.3f %14.3f %14.3f | %10s\n", name, ny, nx, da, times..., reference)
         flush(stdout)
     end
     return nothing
