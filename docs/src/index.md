@@ -15,6 +15,20 @@ ContinuousTransitionMessagePassingRules
     [GraphPPL](https://github.com/ReactiveBayes/GraphPPL.jl) model. The examples here call the
     rules directly, as a test does.
 
+!!! warning "Load ForwardDiff yourself"
+    [`CTVMP`](@ref) needs an automatic differentiation backend to take the Jacobian of `f`, and
+    this package does not depend on one. The default backend is ForwardDiff, so a project that
+    uses `CTVMP` must have ForwardDiff among its own dependencies and load it:
+
+    ```julia
+    using ContinuousTransitionMessagePassingRules
+    import ForwardDiff
+    ```
+
+    Versions up to 1.2 loaded ForwardDiff for you; from this version on the import is yours.
+    See [The backend that differentiates `f`](@ref) for the reason, for other backends, and for
+    the one case that needs none.
+
 This page follows the node from its definition to its rules, an example
 and its limitations, and ends with the API.
 
@@ -78,12 +92,31 @@ model must name `CTVMP` for every `ContinuousTransition`, and under the default 
 
 ### The backend that differentiates `f`
 
-`f` is differentiated through
-[DifferentiationInterface](https://github.com/JuliaDiff/DifferentiationInterface.jl), and the
-package of the backend is loaded by the caller, not by this package: `import ForwardDiff` for
-the default, `AutoForwardDiff()`. ExponentialFamily currently depends on ForwardDiff and loads
-it, so the default works without the import today; importing it does not rely on that. With no
-backend loaded the first rule reports which package is missing.
+Every rule of `CTVMP` needs the Jacobian of `f` at the mean of `q(a)`. It is taken through
+[DifferentiationInterface](https://github.com/JuliaDiff/DifferentiationInterface.jl), which
+only describes how to differentiate: the work is done by a backend, and a backend runs only
+once its package is loaded. This package depends on none, so that a model pays for the backend
+it uses and no other.
+
+**ForwardDiff is therefore required for the default `CTVMP(f)`**, whose backend is
+`AutoForwardDiff()`. Add it to the project and import it next to this package:
+
+```julia
+using Pkg; Pkg.add("ForwardDiff")
+
+using ContinuousTransitionMessagePassingRules
+import ForwardDiff
+```
+
+- **Without a loaded backend** the first rule throws an `ArgumentError` that names the backend
+  and the import that is missing.
+- **Do not count on another package loading it.** ExponentialFamily currently depends on
+  ForwardDiff, so the default happens to work without the import today; that is a detail of
+  its implementation, and code that imports ForwardDiff keeps working when it changes.
+- **Another backend** takes ForwardDiff's place: pass it as `backend` and load its package
+  instead.
+- **No backend at all** is needed with `linear = true`, described below, where the Jacobian is
+  built from `f` itself.
 
 The Jacobian of `f` is kept by its non-zero entries, and every term of the rules that involves
 it is a sum over pairs of those entries. A matrix with few entries per parameter, such as a
@@ -203,7 +236,8 @@ true
 - **Multivariate normals only** on `y`, `x` and `a`: a scalar state is a vector of length one.
 - **A nonlinear `f` is linearised**, around the mean of `q(a)`, so its rules and its average
   energy are approximate; for an `f` linear in `a` they are exact.
-- **The backend's package is the caller's to load**: `import ForwardDiff` for the default.
+- **ForwardDiff is required and is the caller's to load**: `import ForwardDiff` for the default
+  backend, or the package of the backend given to `CTVMP`.
 - **The joint `q(y, x)` is returned by its mean and covariance**, which the rules that read it
   need, so it is inverted once. [`LinearContinuousTransition`](@ref) returns it by its precision.
 

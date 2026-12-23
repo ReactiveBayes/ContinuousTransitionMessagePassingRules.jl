@@ -112,9 +112,9 @@ vector `a` to the matrix `A = f(a)`. The node declares no algorithm of its own, 
 give this one; its rules are variational.
 
 `f` is differentiated through DifferentiationInterface with the given `backend`, whose package
-the caller loads: `import ForwardDiff` for the default. The Jacobian is kept by its non-zero
-entries, and every rule contracts those entries only, so an `f` whose matrix has few entries
-per parameter, such as a convolution, costs in proportion to them.
+the caller must load: `import ForwardDiff` is required for the default. The Jacobian is kept
+by its non-zero entries, and every rule contracts those entries only, so an `f` whose matrix
+has few entries per parameter, such as a convolution, costs in proportion to them.
 
 # Arguments
 
