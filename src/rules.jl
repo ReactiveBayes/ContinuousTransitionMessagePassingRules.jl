@@ -1,3 +1,24 @@
+# Defines a rule of `CTVMP` twice, with the same body: under `PureCTVMP`, pure, and under
+# `CachedCTVMP`, impure. A rule's purity is fixed when it is defined, from its algorithm type, so
+# a single rule under `CTVMP` would declare the cached rules pure.
+macro ct_both(definition)
+    Meta.isexpr(definition, :macrocall) || error("@ct_both takes a rule definition")
+    function variant(algorithm, pure)
+        ex = copy(definition)
+        found = false
+        for (k, arg) in enumerate(ex.args)
+            if Meta.isexpr(arg, :(=)) && arg.args[1] === :algorithm
+                arg.args[2] === :CTVMP || error("@ct_both: the rule must be defined under algorithm = CTVMP")
+                ex.args[k], found = Expr(:(=), :algorithm, algorithm), true
+            end
+        end
+        found || error("@ct_both: the rule names no algorithm")
+        push!(ex.args, Expr(:(=), :pure, pure))
+        return ex
+    end
+    return esc(Expr(:block, variant(:PureCTVMP, true), variant(:CachedCTVMP, false)))
+end
+
 # The rules of y ~ N(A x, W⁻¹), A = f(a), each in a structured `q(y, x)` and a mean-field form.
 # Rows of A are linear in `a` through the Jacobians `Fᵢ`, so E[AᵀWA] = mAᵀ⟨W⟩mA + K, with
 # K = Σᵢⱼ ⟨W⟩ⱼᵢ Fⱼ Va Fᵢᵀ the precision the uncertainty of `a` adds on `x`. Every term in the
@@ -46,7 +67,7 @@ end
 # Towards `y`: ∫ m_x(x) exp⟨log N(y; A x, W⁻¹)⟩ dx, whose `x` part is m_x(x) exp(-xᵀ K x / 2), a
 # normal of precision Wx + K, pushed through mA with the noise ⟨W⟩⁻¹. Its moments are taken as
 # (I + Vx K)⁻¹ (mx, Vx), which never inverts Vx and is m_x itself when `a` is known.
-@define_message_update_rule(
+@ct_both @define_message_update_rule(
     node = ContinuousTransition, target = :y, algorithm = CTVMP,
     args = (m[:x]::MultivariateNormalDistributionsFamily, q[:a]::MultivariateNormalDistributionsFamily, q[:W]::Any),
     body = (algo, args) -> begin
@@ -58,7 +79,7 @@ end
     end,
 )
 
-@define_message_update_rule(
+@ct_both @define_message_update_rule(
     node = ContinuousTransition, target = :y, algorithm = CTVMP,
     args = (q[:x]::Any, q[:a]::Any, q[:W]::Any),
     body = (algo, args) -> MvNormalMeanPrecision(ct_kernel(algo, args.q[:a]).A * mean(args.q[:x]), mean(args.q[:W])),
@@ -73,7 +94,7 @@ function ct_towards_x(algo, W̃, my, q_a, q_W)
     return MvNormalWeightedMeanPrecision(mA' * W̃ * my, mA' * W̃ * mA + ct_uncertainty(algo, kernel, mean(q_W)))
 end
 
-@define_message_update_rule(
+@ct_both @define_message_update_rule(
     node = ContinuousTransition, target = :x, algorithm = CTVMP,
     args = (m[:y]::MultivariateNormalDistributionsFamily, q[:a]::MultivariateNormalDistributionsFamily, q[:W]::Any),
     body = (algo, args) -> begin
@@ -83,7 +104,7 @@ end
     end,
 )
 
-@define_message_update_rule(
+@ct_both @define_message_update_rule(
     node = ContinuousTransition, target = :x, algorithm = CTVMP,
     args = (q[:y]::Any, q[:a]::Any, q[:W]::Any),
     body = (algo, args) -> ct_towards_x(algo, mean(args.q[:W]), mean(args.q[:y]), args.q[:a], args.q[:W]),
@@ -123,7 +144,7 @@ function ct_towards_a(kernel::CTKernel, Exy, Exx, mW)
     return MvNormalWeightedMeanPrecision(ξ, Λ)
 end
 
-@define_message_update_rule(
+@ct_both @define_message_update_rule(
     node = ContinuousTransition, target = :a, algorithm = CTVMP,
     args = (q[:y, :x]::MultivariateNormalDistributionsFamily, q[:a]::MultivariateNormalDistributionsFamily, q[:W]::Any),
     body = (algo, args) -> begin
@@ -133,7 +154,7 @@ end
     end,
 )
 
-@define_message_update_rule(
+@ct_both @define_message_update_rule(
     node = ContinuousTransition, target = :a, algorithm = CTVMP,
     args = (q[:y]::Any, q[:x]::Any, q[:a]::Any, q[:W]::Any),
     body = (algo, args) -> begin
@@ -184,7 +205,7 @@ end
 # Towards `W`: a Wishart with dy + 2 degrees of freedom and the inverse scale
 # E[(y - A x)(y - A x)ᵀ], the energy's, with the rows of A as Oᵢ + (Fᵢ a)ᵀ so that the offset of an
 # affine or nonlinear `f` is kept.
-@define_message_update_rule(
+@ct_both @define_message_update_rule(
     node = ContinuousTransition, target = :W, algorithm = CTVMP,
     args = (q[:y, :x]::MultivariateNormalDistributionsFamily, q[:a]::MultivariateNormalDistributionsFamily),
     body = (algo, args) -> begin
@@ -194,7 +215,7 @@ end
     end,
 )
 
-@define_message_update_rule(
+@ct_both @define_message_update_rule(
     node = ContinuousTransition, target = :W, algorithm = CTVMP,
     args = (q[:y]::Any, q[:x]::Any, q[:a]::Any),
     body = (algo, args) -> begin
@@ -209,7 +230,7 @@ ct_symmetric(M) = (M + M') / 2
 # The joint q(y, x) from the messages on `y` and `x`. Its precision is
 # [Wy + ⟨W⟩, -⟨W⟩mA; -mAᵀ⟨W⟩, Wx + K + mAᵀ⟨W⟩mA]; it is returned by its mean and covariance,
 # found once by eliminating `y`, so that the rules reading the joint do not each invert it.
-@define_marginal_update_rule(
+@ct_both @define_marginal_update_rule(
     node = ContinuousTransition, target = (:y, :x), algorithm = CTVMP,
     args = (m[:y]::MultivariateNormalDistributionsFamily, m[:x]::MultivariateNormalDistributionsFamily, q[:a]::Any, q[:W]::Any),
     body = (algo, args) -> begin
@@ -245,7 +266,7 @@ function ct_energy(algo::CTVMP, my, Vy, mx, Vx, Vyx, q_a, q_W)
     return gaussian_average_energy(length(my), trace - mean(logdet, q_W))
 end
 
-@define_average_energy(
+@ct_both @define_average_energy(
     node = ContinuousTransition, algorithm = CTVMP,
     args = (q[:y, :x]::Any, q[:a]::Any, q[:W]::Any),
     body = (algo, args) -> begin
@@ -255,7 +276,7 @@ end
     end,
 )
 
-@define_average_energy(
+@ct_both @define_average_energy(
     node = ContinuousTransition, algorithm = CTVMP,
     args = (q[:y]::Any, q[:x]::Any, q[:a]::Any, q[:W]::Any),
     body = (algo, args) -> begin

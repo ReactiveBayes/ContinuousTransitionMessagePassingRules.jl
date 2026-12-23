@@ -91,7 +91,10 @@ end
                     # Again with the same inputs: a cached algorithm answers from its cache.
                     check(iteration(algorithm, in), expected; tol...)
                 end
-                algorithm.plan === nothing || @test algorithm.plan.status === (affine ? :affine : :nonlinear)
+                if algorithm.linear !== :no
+                    a = float(mean(inputs(rng, Float64, f, da).qa))
+                    @test (ContinuousTransitionMessagePassingRules.ct_affine(algorithm, a) !== nothing) == affine
+                end
             end
         end
     end
@@ -175,4 +178,64 @@ end
     @test getresult(call_message_update_rule(ContinuousTransition, :y; algorithm = CTVMP(rotation; cache = true), q = (x = in.qx, a = qa, W = in.qW))) isa MvNormalMeanPrecision{Float64}
     # A wrong size of q(W) is reported, not read out of bounds.
     @test_throws DimensionMismatch getresult(call_message_update_rule(ContinuousTransition, :y; algorithm = CTVMP(rotation), m = (x = in.qx,), q = (a = in.qa, W = PointMass(Matrix(1.0I, 3, 3)))))
+end
+
+@testitem "rules:CTVMP:rules are pure exactly when the algorithm has no cache" tags = [:rules] setup = [CTVMPOptions] begin
+    using MessagePassingRulesBase: ispure, Target, ClusterTarget, interactive_args, find_message_rule, find_marginal_rule, find_average_energy
+
+    f = a -> reshape(a, 2, 3)
+    in = inputs(StableRNG(914), Float64, f, 6)
+    args(; m = (;), q = (;), clusters = ()) = interactive_args(m, q, clusters)
+    clusters = ((:y, :x) => in.qyx,)
+    function specs(algorithm)
+        message(target, a) = find_message_rule(ContinuousTransition, Target(target), algorithm, a)
+        return (
+            message(:y, args(; m = (x = in.qx,), q = (a = in.qa, W = in.qW))),
+            message(:y, args(; q = (x = in.qx, a = in.qa, W = in.qW))),
+            message(:x, args(; m = (y = in.qy,), q = (a = in.qa, W = in.qW))),
+            message(:x, args(; q = (y = in.qy, a = in.qa, W = in.qW))),
+            message(:a, args(; clusters, q = (a = in.qa, W = in.qW))),
+            message(:a, args(; q = (y = in.qy, x = in.qx, a = in.qa, W = in.qW))),
+            message(:W, args(; clusters, q = (a = in.qa,))),
+            message(:W, args(; q = (y = in.qy, x = in.qx, a = in.qa))),
+            find_marginal_rule(ContinuousTransition, ClusterTarget((:y, :x)), algorithm, args(; m = (y = in.qy, x = in.qx), q = (a = in.qa, W = in.qW))),
+            find_average_energy(ContinuousTransition, algorithm, args(; clusters, q = (a = in.qa, W = in.qW))),
+            find_average_energy(ContinuousTransition, algorithm, args(; q = (y = in.qy, x = in.qx, a = in.qa, W = in.qW))),
+        )
+    end
+    # Without a cache the algorithm is immutable, `linear = true` included.
+    for algorithm in (CTVMP(f), CTVMP(f; linear = true), CTVMP(f; backend = sparse_backend(), cache = false))
+        @test ispure(algorithm)
+        @test all(spec -> spec.pure, specs(algorithm))
+    end
+    # With one, every rule declares itself impure, which an engine's purity audit reads.
+    for algorithm in (CTVMP(f; cache = true), CTVMP(f; linear = true, cache = true), CTVMP(f; backend = sparse_backend()))
+        @test !ispure(algorithm)
+        @test all(spec -> !spec.pure, specs(algorithm))
+    end
+    # Uncached, `linear = true` keeps nothing in the algorithm between calls.
+    algorithm = CTVMP(f; linear = true)
+    before = deepcopy(algorithm)
+    iteration(algorithm, in)
+    @test algorithm.linear === before.linear && algorithm.cache === nothing
+end
+
+@testitem "rules:CTVMP:a sparse backend is prepared away from zero" tags = [:rules] setup = [CTVMPOptions] begin
+    # At a = 0 the derivatives of a[1] * a[2] vanish, and a local detector would leave them out of
+    # the pattern it prepares; the preparation is made at a generic point instead.
+    f(a) = [a[1] * a[2] a[3]; a[4] a[2]]
+    local_backend = AutoSparse(
+        AutoForwardDiff();
+        sparsity_detector = SparseConnectivityTracer.TracerLocalSparsityDetector(),
+        coloring_algorithm = SparseMatrixColorings.GreedyColoringAlgorithm(),
+    )
+    rng = StableRNG(915)
+    tol = (; atol = 1.0e-9, rtol = 1.0e-9)
+    for option in ((; backend = local_backend), (; backend = sparse_backend()))
+        algorithm = CTVMP(f; option...)
+        for round in 1:3
+            in = inputs(rng, Float64, f, 4)
+            check(iteration(algorithm, in), iteration(CTVMP(f), in); tol...)
+        end
+    end
 end

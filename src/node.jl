@@ -124,17 +124,21 @@ has few entries per parameter, such as a convolution, costs in proportion to the
 
 - `backend`: an ADTypes backend. A sparse one,
   `AutoSparse(AutoForwardDiff(); sparsity_detector, coloring_algorithm)`, returns the Jacobian
-  already sparse; it is prepared once, which needs the cache.
-- `linear`: `true` declares `f` affine in `a`. Its Jacobian is then constant: it is built once
-  from `f` itself, with no backend, and checked at one point. `:detect` asks the sparsity
+  already sparse; it is prepared once, at a generic point, which needs the cache. Prefer a global
+  sparsity detector such as `TracerSparsityDetector`: a local one fixes the pattern of the point
+  of preparation, which is correct only if the pattern does not depend on the values of `a`.
+- `linear`: `true` declares `f` affine in `a`. Its Jacobian is then constant: it is built from
+  `f` itself, with no backend, checked at one point, and kept by the cache if there is one. `:detect` asks the sparsity
   detector of a sparse `backend` whether the Hessian of `f` is empty, which proves `f` affine
   for a global detector such as `TracerSparsityDetector`, and falls back to differentiation
   otherwise. `false`, the default, differentiates at every `q(a)`.
 - `cache`: `true` keeps what the rules share between calls with the same inputs: the Jacobian
   and the linearised matrix for `q(a)`, the uncertainty term for `q(W)`, the residual for the
   states, and the backend's preparation. The rules of one iteration then compute each once.
-  A cached algorithm holds working memory: **create a separate instance for every node**, as
-  its rules must run serially. Without it the algorithm is immutable and may be shared.
+  A cached algorithm mutates its working memory, so its rules are impure and must not run
+  concurrently. The entries are keyed on the values of the inputs, so an instance shared by
+  several nodes still gives correct results but loses the speedup: **create one for every
+  node**. Without the cache the algorithm is immutable, its rules are pure, and it may be shared.
 
 # Examples
 
@@ -159,10 +163,10 @@ A matrix that is affine in its parameters, declared so and cached for one node:
 CTVMP(a -> [a[1] a[2]; 1 0]; linear = true, cache = true)
 ```
 """
-struct CTVMP{F, B <: AbstractADType, P, C} <: AbstractAlgorithm
+struct CTVMP{F, B <: AbstractADType, C} <: AbstractAlgorithm
     f::F
     backend::B
-    plan::P
+    linear::Symbol # :no, :declared or :detect
     cache::C
 end
 
@@ -226,17 +230,11 @@ struct CTKernel{T, S, M <: AbstractMatrix, N <: AbstractMatrix, V <: AbstractMat
     version::S
 end
 
-# The constant Jacobian and offset of an affine `f`, found at the first call.
-mutable struct CTPlan
-    const mode::Symbol # :declared or :detect
-    status::Symbol # :unknown, :affine or :nonlinear
-    key::Any
-    J::Any
-    O::Any
-end
-
+# The working memory of a cached `CTVMP`: each entry is valid while its key matches the inputs.
 mutable struct CTCache
     version::Int
+    affinekey::Any
+    affine::Any
     akey::Any
     kernel::Any
     Kkey::Any
@@ -246,16 +244,24 @@ mutable struct CTCache
     preparations::Dict{Any, Any}
 end
 
+CTCache() = CTCache(0, nothing, nothing, nothing, nothing, nothing, nothing, nothing, nothing, Dict{Any, Any}())
+
 function CTVMP(f; backend::AbstractADType = AutoForwardDiff(), linear::Union{Bool, Symbol} = false, cache::Bool = backend isa AutoSparse)
     linear isa Bool || linear === :detect || throw(ArgumentError("linear must be true, false or :detect, got $(repr(linear))"))
     linear === :detect && !(backend isa AutoSparse) && throw(ArgumentError("linear = :detect needs a sparse backend, an AutoSparse with a sparsity detector"))
-    plan = linear === false ? nothing : CTPlan(linear === true ? :declared : :detect, :unknown, nothing, nothing, nothing)
-    return CTVMP(f, backend, plan, cache ? CTCache(0, nothing, nothing, nothing, nothing, nothing, nothing, Dict{Any, Any}()) : nothing)
+    mode = linear === false ? :no : linear === true ? :declared : :detect
+    return CTVMP(f, backend, mode, cache ? CTCache() : nothing)
 end
+
+# The rules are defined once per kind of algorithm, since a rule's purity is fixed when it is
+# defined, from its algorithm type: an uncached `CTVMP` is immutable and its rules are pure, a
+# cached one mutates its cache and its rules are not.
+const PureCTVMP = CTVMP{<:Any, <:Any, Nothing}
+const CachedCTVMP = CTVMP{<:Any, <:Any, CTCache}
 
 gettransformation(algo::CTVMP) = algo.f
 
-MessagePassingRulesBase.ispure(::Type{<:CTVMP{F, B, P, CTCache}}) where {F, B <: AbstractADType, P} = false
+MessagePassingRulesBase.ispure(::Type{<:CachedCTVMP}) = false
 
 @define_factor_node(node = ContinuousTransition, type = Stochastic, interfaces = [:y, :x, :a, :W])
 
@@ -271,12 +277,25 @@ function ct_check_backend(backend)
     throw(ArgumentError("CTVMP differentiates f with $backend, whose package is not loaded: load it first, or declare an affine f with `linear = true`"))
 end
 
+# A point with distinct entries in (0.3, 0.7], of the type of `a`: off the basis vectors and away
+# from zero, where the derivatives of a product of parameters vanish.
+function ct_probe(a::AbstractVector)
+    T, n = eltype(a), length(a)
+    probe = similar(a)
+    for k in eachindex(probe)
+        probe[k] = T(3) / 10 + T(2k) / (5 * n)
+    end
+    return probe
+end
+
 # `f(a)` and the Jacobian of `vec ∘ f` at `a`, with the backend's preparation kept by a cache.
 function ct_value_and_jacobian(algo::CTVMP, a)
     f, backend = gettransformation(algo), algo.backend
     ct_check_backend(backend)
     algo.cache === nothing && return DifferentiationInterface.value_and_jacobian(f, backend, a)
-    preparation = get!(() -> DifferentiationInterface.prepare_jacobian(f, backend, zero(a)), algo.cache.preparations, (typeof(a), length(a)))
+    # Prepared at a generic point, not at zero: a sparse backend's pattern is detected there, and at
+    # zero a product such as a[1] * a[2] has no derivatives, which a local detector would drop.
+    preparation = get!(() -> DifferentiationInterface.prepare_jacobian(f, backend, ct_probe(a)), algo.cache.preparations, (typeof(a), length(a)))
     return DifferentiationInterface.value_and_jacobian(f, preparation, backend, a)
 end
 
@@ -303,31 +322,38 @@ function ct_apply(J::CTJacobian, O, a)
     return A
 end
 
-function ct_plan!(algo::CTVMP, plan::CTPlan, a)
-    key = (typeof(a), length(a))
-    plan.status !== :unknown && plan.key == key && return plan
+# The constant Jacobian and offset `f(0)` of an affine `f`, or `nothing` when `f` is not declared
+# or detected affine.
+function ct_build_affine(algo::CTVMP, a)
+    algo.linear === :no && return nothing
     f = gettransformation(algo)
-    if plan.mode === :detect
-        pattern = ADTypes.hessian_sparsity(x -> sum(f(x)), a, ADTypes.sparsity_detector(algo.backend))
-        if any(!iszero, pattern)
-            plan.status, plan.key = :nonlinear, key
-            return plan
-        end
+    if algo.linear === :detect
+        pattern = ADTypes.hessian_sparsity(x -> sum(f(x)), ct_probe(a), ADTypes.sparsity_detector(algo.backend))
+        any(!iszero, pattern) && return nothing
     end
     J, O = ct_affine_jacobian(f, a)
-    if plan.mode === :declared
-        # One point off the basis vectors, in (0.3, 0.7]: a declared f that is not affine fails here.
-        probe = [eltype(a)(3) / 10 + eltype(a)(2k) / (5 * length(a)) for k in eachindex(a)]
+    if algo.linear === :declared
+        # A declared f that is not affine fails at the probe, a point off the basis vectors.
+        probe = ct_probe(a)
         isapprox(ct_apply(J, O, probe), f(probe); rtol = sqrt(eps(float(real(eltype(O)))))) ||
             throw(ArgumentError("CTVMP was given linear = true, but f is not affine in a"))
     end
-    plan.J, plan.O, plan.status, plan.key = J, O, :affine, key
-    return plan
+    return (; J, O)
 end
 
-ct_affine(algo::CTVMP, a) = ct_affine(algo.plan, algo, a)
-ct_affine(::Nothing, algo, a) = nothing
-ct_affine(plan::CTPlan, algo, a) = ct_plan!(algo, plan, a).status === :affine ? plan : nothing
+# Uncached, the affine Jacobian is rebuilt from `f` for every `q(a)`, with no backend; cached, once
+# per type and length of `a`.
+ct_affine(algo::CTVMP, a) = ct_affine(algo.cache, algo, a)
+ct_affine(::Nothing, algo, a) = ct_build_affine(algo, a)
+function ct_affine(cache::CTCache, algo, a)
+    algo.linear === :no && return nothing
+    key = (typeof(a), length(a))
+    cache.affinekey == key && return cache.affine
+    cache.affinekey = nothing # A failed build must not leave a valid entry.
+    cache.affine = ct_build_affine(algo, a)
+    cache.affinekey = key
+    return cache.affine
+end
 
 # The offset `Ā - [(Fᵢ m_a)ᵀ]ᵢ` of the linearised matrix, zero for an `f` linear through the
 # origin, such as `reshape`.
@@ -344,10 +370,10 @@ end
 function ct_build_kernel(algo::CTVMP, q_a, version)
     ma, Va = mean_cov(q_a)
     ma = float(ma) # An integer mean is differentiated as a float.
-    plan = ct_affine(algo, ma)
-    if plan !== nothing
+    affine = ct_affine(algo, ma)
+    if affine !== nothing
         A = Matrix(gettransformation(algo)(ma))
-        return CTKernel(plan.J, A, plan.O, !iszero(plan.O), Va, version)
+        return CTKernel(affine.J, A, affine.O, !iszero(affine.O), Va, version)
     end
     a0 = ma + sqrt.(var(q_a))
     A0, J0 = ct_value_and_jacobian(algo, a0)
