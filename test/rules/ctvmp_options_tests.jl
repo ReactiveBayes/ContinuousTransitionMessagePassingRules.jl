@@ -142,6 +142,17 @@ end
     @test eltype(mean(iteration(algorithm, in32).joint)) === Float32
 end
 
+@testitem "rules:CTVMP:the cache tracks changes to a point mass" tags = [:rules] setup = [CTVMPOptions] begin
+    algorithm = CTVMP(a -> reshape(a, 1, 1); cache = true)
+    a = [2]
+    q = (x = PointMass([3.0]), a = PointMass(a), W = PointMass([1.0;;]))
+    message() = getresult(call_message_update_rule(ContinuousTransition, :y; algorithm, q))
+
+    @test mean(message()) == [6.0]
+    a[1] = -1
+    @test mean(message()) == [-3.0]
+end
+
 @testitem "rules:CTVMP:the Jacobian by its entries, and validation" tags = [:rules] setup = [CTVMPOptions] begin
     import DifferentiationInterface, SparseArrays
     using ContinuousTransitionMessagePassingRules: CTJacobian, ADTypes
