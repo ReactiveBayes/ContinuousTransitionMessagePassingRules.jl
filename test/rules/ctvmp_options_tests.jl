@@ -307,3 +307,22 @@ end
         @test eltype(noise.invS) === T
     end
 end
+
+@testitem "rules:CTVMP:local sparsity follows the evaluation point" tags = [:rules] setup = [CTVMPOptions] begin
+    # The pattern of a local detector holds at one point only: it is neither reused at another
+    # q(a) nor taken as a proof that f is affine.
+    backend = AutoSparse(
+        AutoForwardDiff();
+        sparsity_detector = SparseConnectivityTracer.TracerLocalSparsityDetector(),
+        coloring_algorithm = SparseMatrixColorings.GreedyColoringAlgorithm(),
+    )
+    f(a) = [a[1] > 0 ? a[1] : zero(a[1]);;]
+    for linear in (false, :detect)
+        algorithm = CTVMP(f; backend, linear)
+        for μ in (2.0, -2.0, -0.5)
+            q = (y = PointMass([1.0]), a = MvNormalMeanCovariance([μ], [1.0;;]), W = PointMass([1.0;;]))
+            message(algo) = getresult(call_message_update_rule(ContinuousTransition, :x; algorithm = algo, q))
+            @test params(message(algorithm)) == params(message(CTVMP(f)))
+        end
+    end
+end

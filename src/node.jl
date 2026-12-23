@@ -125,8 +125,8 @@ has few entries per parameter, such as a convolution, costs in proportion to the
 - `backend`: an ADTypes backend. A sparse one,
   `AutoSparse(AutoForwardDiff(); sparsity_detector, coloring_algorithm)`, returns the Jacobian
   already sparse; it is prepared once, at a generic point, which needs the cache. Prefer a global
-  sparsity detector such as `TracerSparsityDetector`: a local one fixes the pattern of the point
-  of preparation, which is correct only if the pattern does not depend on the values of `a`.
+  sparsity detector such as `TracerSparsityDetector`: the pattern of a local one holds only at
+  the point where it is detected, so it is detected again at every `q(a)` and nothing is reused.
 - `linear`: `true` declares `f` affine in `a`. Its Jacobian is then constant: it is built from
   `f` itself, with no backend, checked at one point, and kept by the cache if there is one. `:detect` asks the sparsity
   detector of a sparse `backend` whether the Hessian of `f` is empty, which proves `f` affine
@@ -304,13 +304,20 @@ function ct_probe(a::AbstractVector)
     return probe
 end
 
+# Whether a sparsity detector's pattern holds at every point. Only such a pattern can be reused
+# at another point or prove `f` affine; a detector is taken as local unless it declares itself.
+ct_global_sparsity(detector) = false
+
+ct_reusable(backend) = !(backend isa AutoSparse) || ct_global_sparsity(ADTypes.sparsity_detector(backend))
+
 # `f(a)` and the Jacobian of `vec ∘ f` at `a`, with the backend's preparation kept by a cache.
 function ct_value_and_jacobian(algo::CTVMP, a)
     f, backend = gettransformation(algo), algo.backend
     ct_check_backend(backend)
-    algo.cache === nothing && return DifferentiationInterface.value_and_jacobian(f, backend, a)
-    # Prepared at a generic point, not at zero: a sparse backend's pattern is detected there, and at
-    # zero a product such as a[1] * a[2] has no derivatives, which a local detector would drop.
+    # A local sparsity pattern is detected at `a` itself, every time.
+    (algo.cache === nothing || !ct_reusable(backend)) && return DifferentiationInterface.value_and_jacobian(f, backend, a)
+    # Prepared at a generic point, not at zero, where a product such as a[1] * a[2] has no
+    # derivatives.
     preparation = get!(() -> DifferentiationInterface.prepare_jacobian(f, backend, ct_probe(a)), algo.cache.preparations, (typeof(a), length(a)))
     return DifferentiationInterface.value_and_jacobian(f, preparation, backend, a)
 end
@@ -350,8 +357,10 @@ function ct_build_affine(algo::CTVMP, a)
     algo.linear === :no && return nothing
     f = gettransformation(algo)
     if algo.linear === :detect
-        pattern = ADTypes.hessian_sparsity(x -> sum(f(x)), ct_probe(a), ADTypes.sparsity_detector(algo.backend))
-        any(!iszero, pattern) && return nothing
+        detector = ADTypes.sparsity_detector(algo.backend)
+        # An empty Hessian at one point, all a local detector can report, does not prove f affine.
+        ct_global_sparsity(detector) || return nothing
+        any(!iszero, ADTypes.hessian_sparsity(x -> sum(f(x)), ct_probe(a), detector)) && return nothing
     end
     J, O = ct_affine_jacobian(f, a)
     if algo.linear === :declared
