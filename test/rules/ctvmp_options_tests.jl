@@ -255,3 +255,29 @@ end
     # The REPL's display is the same.
     @test repr(MIME("text/plain"), CTVMP(identity; linear = true)) == "CTVMP(identity; linear = true)"
 end
+
+@testitem "rules:CTVMP:the cache recognises a point mass q(a), of floats or integers" tags = [:rules] setup = [CTVMPOptions] begin
+    # The cache keys q(a) by a snapshot of its parameters: a point mass by its value, and arrays
+    # that are not of floats through `isequal`. Each is called twice, so the second call is answered
+    # from the cache, and compared with the uncached algorithm.
+    rng = StableRNG(916)
+    f = a -> reshape(a, 2, 2)
+    in = inputs(rng, Float64, f, 4)
+    function meanfield(algorithm, qa)
+        q = (y = in.qy, x = in.qx, a = qa, W = in.qW)
+        return (
+            y = getresult(call_message_update_rule(ContinuousTransition, :y; algorithm, q = (x = in.qx, a = qa, W = in.qW))),
+            W = getresult(call_message_update_rule(ContinuousTransition, :W; algorithm, q = (y = in.qy, x = in.qx, a = qa))),
+            energy = getresult(call_average_energy(ContinuousTransition; algorithm, q)),
+        )
+    end
+    # An integer point mass keeps its element type, so its key is not an array of floats.
+    for qa in (PointMass([1.0, 0.5, -0.5, 2.0]), PointMass([1, 0, 0, 1]))
+        algorithm = CTVMP(f; cache = true)
+        expected = meanfield(CTVMP(f), qa)
+        for _ in 1:2
+            check(meanfield(algorithm, qa), expected; atol = 1.0e-12, rtol = 1.0e-12)
+        end
+        @test algorithm.cache.version == 1 # One kernel, built at the first call and reused.
+    end
+end
