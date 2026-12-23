@@ -37,7 +37,8 @@
                 test_message_update_rule(LinearContinuousTransition, target; algorithm, cases = [inputs => expected], check_type_promotion = false, tol...)
             end
             inputs = (m = (y = qy, x = qx), q = (a = qa, W = qW))
-            expected = getresult(call_marginal_update_rule(ContinuousTransition, (:y, :x); algorithm = reference, inputs...))
+            # CTVMP returns the joint by its mean and covariance, LCTVMP by its precision.
+            expected = MvNormalWeightedMeanPrecision(weightedmean_precision(getresult(call_marginal_update_rule(ContinuousTransition, (:y, :x); algorithm = reference, inputs...)))...)
             test_marginal_update_rule(LinearContinuousTransition, (:y, :x); algorithm, cases = [inputs => expected], check_type_promotion = false, tol...)
             for inputs in ((clusters = ((:y, :x) => qyx,), q = (a = qa, W = qW)), (q = (y = qy, x = qx, a = qa, W = qW),))
                 expected = getresult(call_average_energy(ContinuousTransition; algorithm = reference, inputs...))

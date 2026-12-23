@@ -5,7 +5,8 @@ The [`ContinuousTransition`](@ref) node, `y ~ N(f(a) x, W⁻¹)`: a linear Gauss
 `x` to `y` through a matrix built from the vector `a`, with the noise precision `W`, where `a`
 and `W` are learned alongside the states. Its rules are variational, mean-field or structured
 `q(y, x)`, with average energies, and run under [`CTVMP`](@ref), which carries `f` and which the
-model must give. A nonlinear `f` is linearised with ForwardDiff.
+model must give. `f` is differentiated through DifferentiationInterface, with ForwardDiff by
+default.
 
 For `A = reshape(a, n, m)`, [`LinearContinuousTransition`](@ref) with [`LCTVMP`](@ref)`(n, m)`
 computes the same variational updates directly, without Jacobians or linearisation.
@@ -33,11 +34,15 @@ using MessagePassingRulesBase: AbstractAlgorithm
 using ExponentialFamily: WishartFast
 using FastCholesky: cholinv
 import LinearAlgebra
-using LinearAlgebra: tr, logdet, lu, lu!, ldiv!, mul!, kron, I, cholesky!, Symmetric, Diagonal
-import ForwardDiff
+using LinearAlgebra: tr, logdet, lu, lu!, ldiv!, mul!, kron, I, cholesky!, Symmetric, Diagonal, dot
+import DifferentiationInterface, ADTypes
+import ForwardDiff # the default backend: loading it activates DifferentiationInterface's extension
+using ADTypes: AbstractADType, AutoForwardDiff, AutoSparse
+using SparseArrays: SparseMatrixCSC, sparse, rowvals, nonzeros, nzrange
 using MessagePassingRulesBase: add_outer, trace_product, negate!!, gaussian_cross_moment, gaussian_average_energy
 
 export ContinuousTransition, CTransition, CTVMP
+export AutoForwardDiff, AutoSparse
 export LinearContinuousTransition, LCTVMP
 export Conv2dContinuousTransition, Conv2dCT, Conv2dVMP, Conv2dMarginal
 

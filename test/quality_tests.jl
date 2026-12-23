@@ -40,6 +40,10 @@ end
     @test !("ReactiveMP" in closure)
     # The test tooling is for tests only, never a dependency of the rules.
     @test !("MessagePassingRulesTestUtils" in closure)
+    # f is differentiated through DifferentiationInterface; ForwardDiff, the default backend, is
+    # a direct dependency, so `CTVMP(f)` works with no import.
+    direct = Set(get(deps, uuid, nothing).name for uuid in values(last(self).dependencies))
+    @test "DifferentiationInterface" in direct && "ADTypes" in direct && "ForwardDiff" in direct
 end
 
 @testitem "quality:doctests" tags = [:quality] begin

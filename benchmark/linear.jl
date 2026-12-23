@@ -1,6 +1,7 @@
 # Run from the repository root; setup instructions are in README.md.
 using ContinuousTransitionMessagePassingRules, MessagePassingRulesBase, BayesBase, ExponentialFamily
 using BenchmarkTools, LinearAlgebra, Random, Printf, Plots
+import ForwardDiff # CTVMP's default backend
 using MessagePassingRulesBase: Target, IndexedTarget, ClusterTarget, RuleContext, NoAnnotations,
     find_message_rule, find_marginal_rule, find_average_energy, rule_scratch, execute_rule
 
