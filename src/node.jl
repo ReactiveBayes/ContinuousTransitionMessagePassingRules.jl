@@ -414,7 +414,7 @@ ct_same(key, q) = key !== nothing && key[1] === typeof(q) && ct_equal(key[2], ct
 
 # Equality of snapshots, as `isequal`: arrays of one type are scanned with a vectorisable
 # reduction, since a covariance of `a` is compared at every rule.
-ct_equal(a, b) = isequal(a, b)
+ct_equal(a, b) = eltype(a) === eltype(b) && isequal(a, b)
 ct_equal(a::Tuple, b::Tuple) = length(a) == length(b) && all(map(ct_equal, a, b))
 function ct_equal(a::Array{T}, b::Array{T}) where {T <: Union{Float16, Float32, Float64}}
     size(a) == size(b) || return false
