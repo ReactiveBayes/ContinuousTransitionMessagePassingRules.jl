@@ -292,3 +292,18 @@ end
         @test algorithm.cache.version == 1 # One kernel, built at the first call and reused.
     end
 end
+
+@testitem "rules:CTVMP:the cache respects changes in precision" tags = [:rules] setup = [CTVMPOptions] begin
+    # Equal values at another precision are another input: the entries built for one must not
+    # answer for the other.
+    algorithm = CTVMP(a -> reshape(a, 1, 1); cache = true)
+    qa = MvNormalMeanCovariance(Float32[0], Float32[1.1;;])
+    for T in (Float32, Float64)
+        state = MvNormalMeanCovariance(T[1], T[1;;])
+        W = PointMass(T[1.3f0;;])
+        x = getresult(call_message_update_rule(ContinuousTransition, :x; algorithm, q = (y = state, a = qa, W = W)))
+        @test precision(x) == mean(W) * cov(qa)
+        noise = getresult(call_message_update_rule(ContinuousTransition, :W; algorithm, q = (y = state, x = state, a = qa)))
+        @test eltype(noise.invS) === T
+    end
+end
