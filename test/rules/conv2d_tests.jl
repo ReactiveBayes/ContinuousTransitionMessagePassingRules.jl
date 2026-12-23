@@ -1,5 +1,6 @@
 @testsnippet Conv2dReference begin
     using ContinuousTransitionMessagePassingRules, MessagePassingRulesBase, MessagePassingRulesTestUtils
+    import ForwardDiff
     using BayesBase, ExponentialFamily, LinearAlgebra, StableRNGs
 
     spd(rng, T, d) = (L = randn(rng, T, d, d); L * L' / T(d) + Matrix{T}(I, d, d))
@@ -305,6 +306,7 @@ end
 
 @testitem "rules:Conv2dVMP:geometry and validation" tags = [:rules] begin
     using ContinuousTransitionMessagePassingRules, MessagePassingRulesBase, BayesBase, ExponentialFamily, LinearAlgebra
+    import ForwardDiff
     using MessagePassingRulesBase: ispure, dependencies_spec, extends_default_scheme, target_dependencies, IndexedTarget, Target, interfaces, interface_groups
 
     @test Conv2dCT === Conv2dContinuousTransition
@@ -396,6 +398,7 @@ end
 
 @testitem "rules:Conv2dVMP:banded solver" begin
     using ContinuousTransitionMessagePassingRules, LinearAlgebra, StableRNGs
+    import ForwardDiff
     import ContinuousTransitionMessagePassingRules: banded_cholesky!, banded_solve!, banded_selected_inverse!, banded_logdet, band_entry
 
     rng = StableRNG(9)
@@ -426,6 +429,7 @@ end
 
 @testitem "rules:Conv2dVMP:the marginal of a group" begin
     using ContinuousTransitionMessagePassingRules, MessagePassingRulesBase, ExponentialFamily, BayesBase, LinearAlgebra
+    import ForwardDiff
 
     algorithm = Conv2dVMP((4, 4, 1), 2, (3, 3))
     d = algorithm.n * algorithm.m

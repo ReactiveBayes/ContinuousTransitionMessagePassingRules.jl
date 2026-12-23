@@ -6,6 +6,42 @@ All notable changes to ContinuousTransitionMessagePassingRules.jl are documented
 
 ## [Unreleased]
 
+### Breaking
+
+- `CTVMP` differentiates `f` through DifferentiationInterface, and ForwardDiff is no longer a
+  direct dependency of this package: the backend's package is the caller's to load,
+  `import ForwardDiff` for the default `AutoForwardDiff()`. ExponentialFamily still depends on
+  ForwardDiff and loads it, so the default works without the import for as long as it does;
+  with no backend loaded the first rule throws an `ArgumentError` naming it.
+- The marginal rule of `ContinuousTransition` returns the joint `q(y, x)` as an
+  `MvNormalMeanCovariance` instead of an `MvNormalWeightedMeanPrecision`: the same distribution,
+  inverted once by block elimination, where every rule reading it used to invert it again.
+
+### Added
+
+- `CTVMP(f; backend, linear, cache)`:
+  - `backend`: any ADTypes backend. A sparse one (`AutoSparse`) returns the Jacobian already
+    sparse and is prepared once.
+  - `linear = true` declares an affine `f`: its constant Jacobian is built once from `f`
+    itself, with no backend, and checked at one point. `linear = :detect` asks the sparsity
+    detector of a sparse backend whether the Hessian pattern of `f` is empty.
+  - `cache = true` keeps the Jacobian, the linearised matrix, the uncertainty term, the
+    residual and the backend's preparation between the rules of one iteration, keyed on
+    snapshots of the inputs. One cached instance per node.
+- `benchmark/ctvmp.jl` times one iteration under each option; it reports the number of BLAS
+  threads and does not set it.
+
+### Optimization
+
+- The rules of `CTVMP` keep the Jacobian of `f` by its non-zero entries and compute the
+  uncertainty term, the message towards `a` and the residual as sums over pairs of those
+  entries, in place of dense products over the rows of `A`. Results are unchanged. One
+  iteration of a 32 × 32 reshape went from 9.2 s to 0.10 s, and to 15 ms with
+  `linear = true, cache = true`; of a 14 × 14 convolution matrix from 1.3 s to 33 ms, and to
+  7 ms (8 BLAS threads, one machine).
+- The average energy under `CTVMP` takes its trace from the uncertainty term and no longer
+  forms the residual.
+
 ## [1.2.0] - 2026-11-26
 
 ### Added

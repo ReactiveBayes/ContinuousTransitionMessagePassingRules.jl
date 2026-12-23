@@ -1,8 +1,11 @@
 @testitem "rules:ContinuousTransition:marginals" tags = [:rules] begin
     using ContinuousTransitionMessagePassingRules, MessagePassingRulesTestUtils, MessagePassingRulesBase, BayesBase, ExponentialFamily, Distributions, LinearAlgebra, Random
+    import ForwardDiff
     using BayesBase: tiny
 
     diageye(n) = Matrix{Float64}(I, n, n)
+    # The rule returns the joint by its mean and covariance.
+    moments(q) = MvNormalMeanCovariance(mean_cov(q)...)
 
     rng = MersenneTwister(42)
 
@@ -39,7 +42,7 @@
 
                 @test_marginal_update_rule(
                     node = ContinuousTransition, target = (:y, :x), algorithm = CTVMP(transformation), atol = 1.0e-5,
-                    cases = [(m = (y = my, x = mx), q = (a = qa, W = qW)) => benchmark_rule(mx, my, qW, qA)],
+                    cases = [(m = (y = my, x = mx), q = (a = qa, W = qW)) => moments(benchmark_rule(mx, my, qW, qA))],
                 )
             end
         end
@@ -61,12 +64,14 @@
             @test_marginal_update_rule(
                 node = ContinuousTransition, target = (:y, :x), algorithm = CTVMP(transformation), atol = 1.0e-5,
                 cases = [
-                    (m = (y = my, x = mx), q = (a = qa, W = qW)) => MvNormalWeightedMeanPrecision(
-                        zeros(4),
-                        [
-                            (dy + qW.df - 1) * diageye(dy) -(qW.df)diageye(dx);
-                            -(qW.df)diageye(dx) (dy + qW.df - 1)diageye(dy)
-                        ],
+                    (m = (y = my, x = mx), q = (a = qa, W = qW)) => moments(
+                        MvNormalWeightedMeanPrecision(
+                            zeros(4),
+                            [
+                                (dy + qW.df - 1) * diageye(dy) -(qW.df)diageye(dx);
+                                -(qW.df)diageye(dx) (dy + qW.df - 1)diageye(dy)
+                            ],
+                        )
                     ),
                 ],
             )

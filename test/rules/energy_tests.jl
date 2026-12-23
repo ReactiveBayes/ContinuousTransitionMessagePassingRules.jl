@@ -3,6 +3,7 @@
 
 @testitem "rules:ContinuousTransition:energy, closed form" tags = [:rules] begin
     using ContinuousTransitionMessagePassingRules, MessagePassingRulesBase, ExponentialFamily, BayesBase, Distributions, LinearAlgebra
+    import ForwardDiff
     using SpecialFunctions: digamma
 
     # dy = 2, dx = 3, A = reshape(a, 2, 3), every mean zero and every covariance the identity,
@@ -21,6 +22,7 @@ end
 
 @testitem "rules:ContinuousTransition:energy, against Monte Carlo" tags = [:rules] begin
     using ContinuousTransitionMessagePassingRules, MessagePassingRulesBase, ExponentialFamily, BayesBase, Distributions, LinearAlgebra, StableRNGs
+    import ForwardDiff
 
     spd(d, s) = [i == j ? s + i : 0.2 / (i + j) for i in 1:d, j in 1:d]
     function monte_carlo(f, sample_y_x, q_a, q_W, dy; n = 200_000, rng = StableRNG(42))
@@ -57,6 +59,7 @@ end
 
 @testitem "rules:ContinuousTransition:energy, float types" tags = [:rules] begin
     using ContinuousTransitionMessagePassingRules, MessagePassingRulesBase, ExponentialFamily, BayesBase, Distributions, LinearAlgebra
+    import ForwardDiff
 
     # Float32 inputs give a Float32 energy: the log 2π term takes the inputs' type.
     algorithm = CTVMP(a -> reshape(a, 2, 2))

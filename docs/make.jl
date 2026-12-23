@@ -14,7 +14,7 @@ links = InterLinks(
     "MessagePassingRulesBase" => registered("MessagePassingRulesBase"),
 )
 
-DocMeta.setdocmeta!(ContinuousTransitionMessagePassingRules, :DocTestSetup, :(using ContinuousTransitionMessagePassingRules); recursive = true)
+DocMeta.setdocmeta!(ContinuousTransitionMessagePassingRules, :DocTestSetup, :(using ContinuousTransitionMessagePassingRules; import ForwardDiff); recursive = true)
 
 makedocs(
     modules = [ContinuousTransitionMessagePassingRules],

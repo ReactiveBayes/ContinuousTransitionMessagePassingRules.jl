@@ -10,10 +10,17 @@ The `ContinuousTransition` node, `y ~ N(f(a) x, W⁻¹)` (alias `CTransition`): 
 transition from `x` to `y` through a matrix built from the vector `a`, with `a` and the noise
 precision `W` learned along with the states. Its rules are variational, mean-field or structured
 `q(y, x)`, with average energies, and run under `CTVMP(f)`, which carries the transformation `f`
-and which a model must give. A nonlinear `f` is linearised with ForwardDiff.
+and which a model must give. `f` is differentiated through
+[DifferentiationInterface](https://github.com/JuliaDiff/DifferentiationInterface.jl) with a
+backend whose package the caller loads: `import ForwardDiff` for the default, which
+ExponentialFamily currently loads anyway. The rules use
+only the non-zero entries of the Jacobian, so a structured matrix costs in proportion to them;
+`CTVMP(f; linear = true)` declares an affine `f`, whose Jacobian is built once without a
+backend, and `CTVMP(f; cache = true)` shares the work of one iteration between its rules.
 
 ```julia
 using ContinuousTransitionMessagePassingRules, MessagePassingRulesBase, ExponentialFamily
+import ForwardDiff
 
 result = @call_message_update_rule(
     node = ContinuousTransition, target = :y, algorithm = CTVMP(a -> reshape(a, 1, 1)),
@@ -71,4 +78,5 @@ from the repository root:
 julia --project=benchmark -e 'import Pkg; Pkg.develop(path="."); Pkg.instantiate()'
 julia --project=benchmark benchmark/linear.jl
 julia --project=benchmark benchmark/conv2d.jl
+julia --project=benchmark benchmark/ctvmp.jl
 ```

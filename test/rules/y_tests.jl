@@ -1,5 +1,6 @@
 @testitem "rules:ContinuousTransition:y" tags = [:rules] begin
     using ContinuousTransitionMessagePassingRules, MessagePassingRulesTestUtils, MessagePassingRulesBase, BayesBase, ExponentialFamily, Distributions, LinearAlgebra, Random
+    import ForwardDiff
     using BayesBase: tiny
 
     diageye(n) = Matrix{Float64}(I, n, n)

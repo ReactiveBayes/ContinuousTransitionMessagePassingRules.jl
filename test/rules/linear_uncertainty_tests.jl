@@ -1,5 +1,6 @@
 @testitem "rules:LinearContinuousTransition:diagonal parameter covariance contraction" tags = [:rules] begin
     using ContinuousTransitionMessagePassingRules, BayesBase, ExponentialFamily, LinearAlgebra
+    import ForwardDiff
 
     for T in (Float32, Float64), (n, m) in ((1, 1), (2, 3), (3, 2), (10, 10))
         algorithm = LCTVMP(n, m)

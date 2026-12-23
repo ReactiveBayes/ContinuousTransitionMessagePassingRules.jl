@@ -1,0 +1,178 @@
+@testsnippet CTVMPOptions begin
+    using ContinuousTransitionMessagePassingRules, MessagePassingRulesBase, MessagePassingRulesTestUtils
+    using BayesBase, ExponentialFamily, Distributions, LinearAlgebra, StableRNGs
+    import ForwardDiff, SparseConnectivityTracer, SparseMatrixColorings
+
+    spd(rng, T, d) = (L = randn(rng, T, d, d); L * L' / T(d) + Matrix{T}(I, d, d))
+    sparse_backend() = AutoSparse(
+        AutoForwardDiff();
+        sparsity_detector = SparseConnectivityTracer.TracerSparsityDetector(),
+        coloring_algorithm = SparseMatrixColorings.GreedyColoringAlgorithm(),
+    )
+
+    # Two stacked rows of width w: a 2 × 3 kernel on top and a constant copy below, affine in a.
+    function companion(w)
+        return function (a)
+            F = zeros(eltype(a), 2w, 2w)
+            for j in 1:w
+                F[j, j], F[j, w + j] = a[4], a[3]
+                j > 1 && ((F[j, j - 1], F[j, w + j - 1]) = (a[2], a[1]))
+                j < w && ((F[j, j + 1], F[j, w + j + 1]) = (a[6], a[5]))
+                F[w + j, j] = one(eltype(a))
+            end
+            return F
+        end
+    end
+    function convolution(a)
+        B = zeros(eltype(a), 4, 6)
+        for p in 1:4, j in 1:3
+            B[p, p + j - 1] = a[j]
+        end
+        return B
+    end
+    rotation(a) = [cos(a[1]) -sin(a[1]); sin(a[1]) cos(a[1])]
+    transformations = (
+        (name = "reshape", f = a -> reshape(a, 2, 3), da = 6, affine = true),
+        (name = "convolution", f = convolution, da = 3, affine = true),
+        (name = "companion", f = companion(3), da = 6, affine = true),
+        (name = "affine with a dense offset", f = a -> reshape(a, 2, 2) .+ [1.0 -2.0; 0.5 3.0], da = 4, affine = true),
+        (name = "rotation", f = rotation, da = 1, affine = false),
+        (name = "quadratic", f = a -> [a[1]^2 a[2]; a[1] * a[2] 1], da = 2, affine = false),
+    )
+
+    function inputs(rng, T, f, da)
+        ny, nx = size(f(zeros(da)))
+        qy, qx = MvNormalMeanCovariance(randn(rng, T, ny), spd(rng, T, ny)), MvNormalMeanCovariance(randn(rng, T, nx), spd(rng, T, nx))
+        qa = MvNormalMeanCovariance(randn(rng, T, da), T(0.2) * spd(rng, T, da))
+        qW = Wishart(T(ny + 3), spd(rng, T, ny) / T(ny + 3))
+        qyx = MvNormalMeanCovariance([mean(qy); mean(qx)], spd(rng, T, ny + nx))
+        return (; qy, qx, qa, qW, qyx)
+    end
+
+    # Every rule of the node, as one iteration would call them.
+    function iteration(algorithm, in)
+        (; qy, qx, qa, qW, qyx) = in
+        message(target; kw...) = getresult(call_message_update_rule(ContinuousTransition, target; algorithm, kw...))
+        energy(; kw...) = getresult(call_average_energy(ContinuousTransition; algorithm, kw...))
+        clusters = ((:y, :x) => qyx,)
+        return (
+            joint = getresult(call_marginal_update_rule(ContinuousTransition, (:y, :x); algorithm, m = (y = qy, x = qx), q = (a = qa, W = qW))),
+            y = message(:y; m = (x = qx,), q = (a = qa, W = qW)), y_meanfield = message(:y; q = (x = qx, a = qa, W = qW)),
+            x = message(:x; m = (y = qy,), q = (a = qa, W = qW)), x_meanfield = message(:x; q = (y = qy, a = qa, W = qW)),
+            a = message(:a; clusters, q = (a = qa, W = qW)), a_meanfield = message(:a; q = (y = qy, x = qx, a = qa, W = qW)),
+            W = message(:W; clusters, q = (a = qa,)), W_meanfield = message(:W; q = (y = qy, x = qx, a = qa)),
+            energy = energy(; clusters, q = (a = qa, W = qW)), energy_meanfield = energy(; q = (y = qy, x = qx, a = qa, W = qW)),
+        )
+    end
+    same(actual::Real, expected::Real; tol...) = isapprox(actual, expected; tol...)
+    same(actual, expected; tol...) = typeof(actual) === typeof(expected) && all(map((u, v) -> isapprox(u, v; tol...), params(actual), params(expected)))
+    function check(actual, expected; tol...)
+        for name in keys(expected)
+            @test same(actual[name], expected[name]; tol...)
+        end
+        return
+    end
+end
+
+@testitem "rules:CTVMP:options give the rules of the default algorithm" tags = [:rules] setup = [CTVMPOptions] begin
+    rng = StableRNG(911)
+    tol = (; atol = 1.0e-9, rtol = 1.0e-9)
+    for (; name, f, da, affine) in transformations
+        @testset "$name" begin
+            options = Any[(; cache = true), (; backend = sparse_backend()), (; backend = sparse_backend(), linear = :detect), (; backend = sparse_backend(), linear = :detect, cache = false)]
+            affine && append!(options, [(; linear = true), (; linear = true, cache = true)])
+            for option in options
+                algorithm = CTVMP(f; option...)
+                # Three rounds with one instance: a cache must follow every change of its inputs.
+                for round in 1:3
+                    in = inputs(rng, Float64, f, da)
+                    expected = iteration(CTVMP(f), in)
+                    check(iteration(algorithm, in), expected; tol...)
+                    # Again with the same inputs: a cached algorithm answers from its cache.
+                    check(iteration(algorithm, in), expected; tol...)
+                end
+                algorithm.plan === nothing || @test algorithm.plan.status === (affine ? :affine : :nonlinear)
+            end
+        end
+    end
+end
+
+@testitem "rules:CTVMP:the cache follows inputs mutated in place and owns its results" tags = [:rules] setup = [CTVMPOptions] begin
+    using MessagePassingRulesBase: ispure
+
+    rng = StableRNG(912)
+    tol = (; atol = 1.0e-10, rtol = 1.0e-10)
+    f = companion(3)
+    algorithm = CTVMP(f; cache = true)
+    @test !ispure(algorithm) && ispure(CTVMP(f)) && ispure(CTVMP(f; linear = true))
+    @test !ispure(CTVMP(f; backend = sparse_backend())) # A sparse backend is prepared once, in the cache.
+    in = inputs(rng, Float64, f, 6)
+    check(iteration(algorithm, in), iteration(CTVMP(f), in); tol...)
+    # The same objects with new contents: q(a), then q(W), then the states.
+    in.qa.μ .+= 0.3
+    check(iteration(algorithm, in), iteration(CTVMP(f), in); tol...)
+    in.qa.Σ .*= 1.7
+    check(iteration(algorithm, in), iteration(CTVMP(f), in); tol...)
+    in.qyx.μ .-= 0.2
+    in.qy.μ .+= 0.1
+    check(iteration(algorithm, in), iteration(CTVMP(f), in); tol...)
+    qW = Wishart(9.0, spd(rng, Float64, 6) / 9)
+    in = merge(in, (; qW))
+    check(iteration(algorithm, in), iteration(CTVMP(f), in); tol...)
+
+    # A returned message never aliases the cache: spoiling it leaves the next results intact.
+    clusters = ((:y, :x) => in.qyx,)
+    towards_W = getresult(call_message_update_rule(ContinuousTransition, :W; algorithm, clusters, q = (a = in.qa,)))
+    energy = getresult(call_average_energy(ContinuousTransition; algorithm, clusters, q = (a = in.qa, W = in.qW)))
+    fill!(towards_W.invS, NaN)
+    @test getresult(call_average_energy(ContinuousTransition; algorithm, clusters, q = (a = in.qa, W = in.qW))) == energy
+    again = getresult(call_message_update_rule(ContinuousTransition, :W; algorithm, clusters, q = (a = in.qa,)))
+    @test all(isfinite, again.invS)
+    towards_x = getresult(call_message_update_rule(ContinuousTransition, :x; algorithm, q = (y = in.qy, a = in.qa, W = in.qW)))
+    saved = deepcopy(params(towards_x))
+    fill!(last(params(towards_x)), NaN)
+    @test all(isapprox.(params(getresult(call_message_update_rule(ContinuousTransition, :x; algorithm, q = (y = in.qy, a = in.qa, W = in.qW)))), saved))
+
+    # Float32 inputs after Float64 ones, with one instance.
+    in32 = inputs(rng, Float32, f, 6)
+    check(iteration(algorithm, in32), iteration(CTVMP(f), in32); atol = 1.0f-3, rtol = 1.0f-3)
+    @test eltype(mean(iteration(algorithm, in32).joint)) === Float32
+end
+
+@testitem "rules:CTVMP:the Jacobian by its entries, and validation" tags = [:rules] setup = [CTVMPOptions] begin
+    import DifferentiationInterface, SparseArrays
+    using ContinuousTransitionMessagePassingRules: CTJacobian, ADTypes
+
+    # The same entries from a dense Jacobian and from a sparse one, grouped by the row of A.
+    f, a = companion(3), collect(0.1:0.1:0.6)
+    dense = ForwardDiff.jacobian(a -> vec(f(a)), a)
+    J, S = CTJacobian(dense, 6, 6), CTJacobian(SparseArrays.sparse(dense), 6, 6)
+    @test (J.ptr, J.col, J.par, J.val) == (S.ptr, S.col, S.par, S.val)
+    @test (J.ny, J.nx, J.da) == (6, 6, 6) && length(J.val) == count(!iszero, dense)
+    rebuilt = zeros(36, 6)
+    for i in 1:6, s in J.ptr[i]:(J.ptr[i + 1] - 1)
+        rebuilt[i + (J.col[s] - 1) * 6, J.par[s]] = J.val[s]
+    end
+    @test rebuilt == dense
+    @test_throws DimensionMismatch CTJacobian(dense, 5, 6)
+
+    # Options are checked when the algorithm is built, f when it is first used.
+    @test_throws ArgumentError CTVMP(f; linear = :maybe)
+    @test_throws ArgumentError CTVMP(f; linear = :detect)
+    in = inputs(StableRNG(913), Float64, rotation, 1)
+    message(algorithm) = getresult(call_message_update_rule(ContinuousTransition, :y; algorithm, q = (x = in.qx, a = in.qa, W = in.qW)))
+    @test_throws ArgumentError message(CTVMP(rotation; linear = true))
+    # A backend whose package is not loaded is named in the error.
+    error = try
+        message(CTVMP(rotation; backend = ADTypes.AutoEnzyme()))
+    catch e
+        e
+    end
+    @test error isa ArgumentError && occursin("not loaded", error.msg) && occursin("ForwardDiff", error.msg)
+    @test message(CTVMP(rotation)) isa MvNormalMeanPrecision
+    # An integer mean is differentiated as a float.
+    qa = MvNormalMeanCovariance([0], [1.0;;])
+    @test getresult(call_message_update_rule(ContinuousTransition, :y; algorithm = CTVMP(rotation; cache = true), q = (x = in.qx, a = qa, W = in.qW))) isa MvNormalMeanPrecision{Float64}
+    # A wrong size of q(W) is reported, not read out of bounds.
+    @test_throws DimensionMismatch getresult(call_message_update_rule(ContinuousTransition, :y; algorithm = CTVMP(rotation), m = (x = in.qx,), q = (a = in.qa, W = PointMass(Matrix(1.0I, 3, 3)))))
+end

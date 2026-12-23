@@ -1,5 +1,6 @@
 @testitem "rules:ContinuousTransition:a" tags = [:rules] begin
     using ContinuousTransitionMessagePassingRules, MessagePassingRulesTestUtils, MessagePassingRulesBase, BayesBase, ExponentialFamily, Distributions, LinearAlgebra, Random
+    import ForwardDiff
 
     diageye(n) = Matrix{Float64}(I, n, n)
 
@@ -80,6 +81,7 @@ end
 # `offset_tests.jl`; this item only asserts a proper result.
 @testitem "rules:ContinuousTransition:a, a nonlinear transformation" tags = [:rules] begin
     using ContinuousTransitionMessagePassingRules, MessagePassingRulesTestUtils, MessagePassingRulesBase, BayesBase, ExponentialFamily, Distributions, LinearAlgebra
+    import ForwardDiff
 
     diageye(n) = Matrix{Float64}(I, n, n)
 
