@@ -11,16 +11,14 @@ transition from `x` to `y` through a matrix built from the vector `a`, with `a` 
 precision `W` learned along with the states. Its rules are variational, mean-field or structured
 `q(y, x)`, with average energies, and run under `CTVMP(f)`, which carries the transformation `f`
 and which a model must give. `f` is differentiated through
-[DifferentiationInterface](https://github.com/JuliaDiff/DifferentiationInterface.jl) with a
-backend. **The backend's package is required and is yours to load**: add ForwardDiff to your
-project and `import ForwardDiff` for the default backend. The rules use
+[DifferentiationInterface](https://github.com/JuliaDiff/DifferentiationInterface.jl), with
+ForwardDiff by default and any other ADTypes backend on request. The rules use
 only the non-zero entries of the Jacobian, so a structured matrix costs in proportion to them;
 `CTVMP(f; linear = true)` declares an affine `f`, whose Jacobian is built once without a
 backend, and `CTVMP(f; cache = true)` shares the work of one iteration between its rules.
 
 ```julia
 using ContinuousTransitionMessagePassingRules, MessagePassingRulesBase, ExponentialFamily
-import ForwardDiff
 
 result = @call_message_update_rule(
     node = ContinuousTransition, target = :y, algorithm = CTVMP(a -> reshape(a, 1, 1)),

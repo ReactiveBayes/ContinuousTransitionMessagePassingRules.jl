@@ -4,7 +4,6 @@
 
 @testitem "rules:ContinuousTransition:an affine transformation is the linear one on y - B x" tags = [:rules] begin
     using ContinuousTransitionMessagePassingRules, MessagePassingRulesBase, ExponentialFamily, BayesBase, Distributions, LinearAlgebra
-    import ForwardDiff
 
     spd(d, s) = [i == j ? s + i : 0.2 / (i + j) for i in 1:d, j in 1:d]
     close(p, q) = isapprox(mean(p), mean(q); atol = 1.0e-9) && isapprox(cov(p), cov(q); atol = 1.0e-9)

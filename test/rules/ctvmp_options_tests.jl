@@ -168,7 +168,7 @@ end
     catch e
         e
     end
-    @test error isa ArgumentError && occursin("not loaded", error.msg) && occursin("ForwardDiff", error.msg)
+    @test error isa ArgumentError && occursin("not loaded", error.msg) && occursin("Enzyme", error.msg)
     @test message(CTVMP(rotation)) isa MvNormalMeanPrecision
     # An integer mean is differentiated as a float.
     qa = MvNormalMeanCovariance([0], [1.0;;])

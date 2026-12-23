@@ -75,8 +75,6 @@ A 2 × 2 transition learned entry by entry, with `a` known almost exactly to be 
 ```jldoctest
 julia> using ContinuousTransitionMessagePassingRules, MessagePassingRulesBase, ExponentialFamily, BayesBase, LinearAlgebra
 
-julia> import ForwardDiff # the default backend of CTVMP
-
 julia> algorithm = CTVMP(a -> reshape(a, 2, 2));
 
 julia> result = @call_message_update_rule(
@@ -111,8 +109,9 @@ The algorithm of [`ContinuousTransition`](@ref), carrying the transformation `f`
 vector `a` to the matrix `A = f(a)`. The node declares no algorithm of its own, so a model must
 give this one; its rules are variational.
 
-`f` is differentiated through DifferentiationInterface with the given `backend`, whose package
-the caller must load: `import ForwardDiff` is required for the default. The Jacobian is kept
+`f` is differentiated through DifferentiationInterface with the given `backend`. ForwardDiff,
+the default, is a dependency of this package; another backend's package must be loaded by the
+caller. The Jacobian is kept
 by its non-zero entries, and every rule contracts those entries only, so an `f` whose matrix
 has few entries per parameter, such as a convolution, costs in proportion to them.
 
@@ -269,7 +268,7 @@ MessagePassingRulesBase.ispure(::Type{<:CTVMP{F, B, P, CTCache}}) where {F, B <:
 
 function ct_check_backend(backend)
     DifferentiationInterface.check_available(backend) && return nothing
-    throw(ArgumentError("CTVMP differentiates f with $backend, whose package is not loaded: load it first, `import ForwardDiff` for the default backend, or declare an affine f with `linear = true`"))
+    throw(ArgumentError("CTVMP differentiates f with $backend, whose package is not loaded: load it first, or declare an affine f with `linear = true`"))
 end
 
 # `f(a)` and the Jacobian of `vec ∘ f` at `a`, with the backend's preparation kept by a cache.

@@ -1,6 +1,5 @@
 @testitem "rules:ContinuousTransition:W" tags = [:rules] begin
     using ContinuousTransitionMessagePassingRules, MessagePassingRulesTestUtils, MessagePassingRulesBase, BayesBase, ExponentialFamily, Distributions, LinearAlgebra, Random
-    import ForwardDiff
     using ExponentialFamily: WishartFast
 
     diageye(n) = Matrix{Float64}(I, n, n)
@@ -94,7 +93,6 @@ end
 # The offset is tested exactly in `offset_tests.jl`; this item only asserts a proper result.
 @testitem "rules:ContinuousTransition:W, a nonlinear transformation" tags = [:rules] begin
     using ContinuousTransitionMessagePassingRules, MessagePassingRulesTestUtils, MessagePassingRulesBase, BayesBase, ExponentialFamily, Distributions, LinearAlgebra
-    import ForwardDiff
     using ExponentialFamily: WishartFast
 
     diageye(n) = Matrix{Float64}(I, n, n)

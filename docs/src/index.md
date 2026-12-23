@@ -15,20 +15,6 @@ ContinuousTransitionMessagePassingRules
     [GraphPPL](https://github.com/ReactiveBayes/GraphPPL.jl) model. The examples here call the
     rules directly, as a test does.
 
-!!! warning "Load ForwardDiff yourself"
-    [`CTVMP`](@ref) needs an automatic differentiation backend to take the Jacobian of `f`, and
-    this package does not depend on one. The default backend is ForwardDiff, so a project that
-    uses `CTVMP` must have ForwardDiff among its own dependencies and load it:
-
-    ```julia
-    using ContinuousTransitionMessagePassingRules
-    import ForwardDiff
-    ```
-
-    Versions up to 1.2 loaded ForwardDiff for you; from this version on the import is yours.
-    See [The backend that differentiates `f`](@ref) for the reason, for other backends, and for
-    the one case that needs none.
-
 This page follows the node from its definition to its rules, an example
 and its limitations, and ends with the API.
 
@@ -62,7 +48,6 @@ and `W` in full.
 
 ```@example ct
 using ContinuousTransitionMessagePassingRules, MessagePassingRulesBase, BayesBase, ExponentialFamily, LinearAlgebra
-import ForwardDiff # the default backend of CTVMP, loaded by the caller
 MessagePassingRulesBase.nodespec(ContinuousTransition)
 ```
 
@@ -93,30 +78,11 @@ model must name `CTVMP` for every `ContinuousTransition`, and under the default 
 ### The backend that differentiates `f`
 
 Every rule of `CTVMP` needs the Jacobian of `f` at the mean of `q(a)`. It is taken through
-[DifferentiationInterface](https://github.com/JuliaDiff/DifferentiationInterface.jl), which
-only describes how to differentiate: the work is done by a backend, and a backend runs only
-once its package is loaded. This package depends on none, so that a model pays for the backend
-it uses and no other.
-
-**ForwardDiff is therefore required for the default `CTVMP(f)`**, whose backend is
-`AutoForwardDiff()`. Add it to the project and import it next to this package:
-
-```julia
-using Pkg; Pkg.add("ForwardDiff")
-
-using ContinuousTransitionMessagePassingRules
-import ForwardDiff
-```
-
-- **Without a loaded backend** the first rule throws an `ArgumentError` that names the backend
-  and the import that is missing.
-- **Do not count on another package loading it.** ExponentialFamily currently depends on
-  ForwardDiff, so the default happens to work without the import today; that is a detail of
-  its implementation, and code that imports ForwardDiff keeps working when it changes.
-- **Another backend** takes ForwardDiff's place: pass it as `backend` and load its package
-  instead.
-- **No backend at all** is needed with `linear = true`, described below, where the Jacobian is
-  built from `f` itself.
+[DifferentiationInterface](https://github.com/JuliaDiff/DifferentiationInterface.jl) with the
+`backend` keyword, `AutoForwardDiff()` by default. ForwardDiff is a dependency of this package,
+so the default needs no import. Another backend takes its place when passed as `backend`, and
+its package must then be loaded; without it the first rule throws an `ArgumentError` that names
+the backend. `linear = true`, described below, needs no backend at all.
 
 The Jacobian of `f` is kept by its non-zero entries, and every term of the rules that involves
 it is a sum over pairs of those entries. A matrix with few entries per parameter, such as a
@@ -124,7 +90,7 @@ convolution or a companion matrix, then costs in proportion to its entries, not 
 A sparse backend returns the Jacobian already sparse, without filling a dense one first:
 
 ```julia
-import ForwardDiff, SparseConnectivityTracer, SparseMatrixColorings
+import SparseConnectivityTracer, SparseMatrixColorings
 backend = AutoSparse(
     AutoForwardDiff();
     sparsity_detector = SparseConnectivityTracer.TracerSparsityDetector(),
@@ -132,6 +98,12 @@ backend = AutoSparse(
 )
 CTVMP(f; backend)
 ```
+
+Prefer a global sparsity detector such as `TracerSparsityDetector`. The backend is prepared
+once, and with a local detector (`TracerLocalSparsityDetector`) the sparsity pattern is that of
+the point of preparation, so it is correct only for an `f` whose pattern does not depend on the
+values of `a`, for example one without branches on them. The preparation is made at a generic
+point, not at zero, where a product such as `a[1] * a[2]` would lose its derivatives.
 
 ### An affine `f`
 
@@ -155,8 +127,12 @@ The rules of one iteration share most of their work: the Jacobian and the linear
 depend only on `q(a)`, the term the uncertainty of `a` adds on `x` only on `q(a)` and `q(W)`.
 `cache = true` keeps them, keyed on snapshots of the parameters, so each is computed once per
 iteration instead of once per rule; a sparse backend's preparation is kept there too, which is
-why a sparse backend switches the cache on. A cached algorithm holds working memory, so **create
-one for every node**; without the cache the algorithm is immutable and may be shared.
+why a sparse backend switches the cache on. The cache is keyed on the values of its inputs, so
+an instance shared by several nodes still gives correct results, but the nodes then evict each
+other's entries and lose the speedup: **create one for every node**. A cached algorithm mutates
+its own state, so its rules are declared impure
+([`ispure`](@extref MessagePassingRulesBase.ispure)) and must not run concurrently; without the
+cache the algorithm is immutable, its rules are pure, and it may be shared.
 
 `benchmark/ctvmp.jl` times one iteration under each option, with the number of BLAS threads
 left as the session has it.
@@ -215,8 +191,6 @@ the rule and draws its inputs: the message on `x` and the marginals of `a` and `
 ```jldoctest
 julia> using ContinuousTransitionMessagePassingRules, MessagePassingRulesBase, ExponentialFamily, BayesBase, LinearAlgebra
 
-julia> import ForwardDiff
-
 julia> result = @call_message_update_rule(
            node = ContinuousTransition, target = :y, algorithm = CTVMP(a -> reshape(a, 2, 2)),
            m = (x = MvNormalMeanCovariance([1.0, 2.0], [1.0 0.0; 0.0 1.0]),),
@@ -236,8 +210,9 @@ true
 - **Multivariate normals only** on `y`, `x` and `a`: a scalar state is a vector of length one.
 - **A nonlinear `f` is linearised**, around the mean of `q(a)`, so its rules and its average
   energy are approximate; for an `f` linear in `a` they are exact.
-- **ForwardDiff is required and is the caller's to load**: `import ForwardDiff` for the default
-  backend, or the package of the backend given to `CTVMP`.
+- **A backend other than ForwardDiff** must have its package loaded by the caller.
+- **A sparse backend with a local sparsity detector** is correct only for an `f` whose sparsity
+  pattern does not depend on the values of `a`.
 - **The joint `q(y, x)` is returned by its mean and covariance**, which the rules that read it
   need, so it is inverted once. [`LinearContinuousTransition`](@ref) returns it by its precision.
 

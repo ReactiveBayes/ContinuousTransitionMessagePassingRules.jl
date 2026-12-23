@@ -5,7 +5,6 @@ end
 
 @testitem "quality:linear node" tags = [:quality] begin
     using ContinuousTransitionMessagePassingRules, MessagePassingRulesBase
-    import ForwardDiff
     using MessagePassingRulesBase: dependencies_spec, target_dependencies, extends_default_scheme, default_algorithm, Target, interfaces, ispure
 
     algorithm = LCTVMP(2, 3)
@@ -41,21 +40,20 @@ end
     @test !("ReactiveMP" in closure)
     # The test tooling is for tests only, never a dependency of the rules.
     @test !("MessagePassingRulesTestUtils" in closure)
-    # f is differentiated through DifferentiationInterface; no backend is a direct dependency.
+    # f is differentiated through DifferentiationInterface; ForwardDiff, the default backend, is
+    # a direct dependency, so `CTVMP(f)` works with no import.
     direct = Set(get(deps, uuid, nothing).name for uuid in values(last(self).dependencies))
-    @test "DifferentiationInterface" in direct && "ADTypes" in direct
-    @test !("ForwardDiff" in direct)
+    @test "DifferentiationInterface" in direct && "ADTypes" in direct && "ForwardDiff" in direct
 end
 
 @testitem "quality:doctests" tags = [:quality] begin
     using Documenter, ContinuousTransitionMessagePassingRules
-    DocMeta.setdocmeta!(ContinuousTransitionMessagePassingRules, :DocTestSetup, :(using ContinuousTransitionMessagePassingRules; import ForwardDiff); recursive = true)
+    DocMeta.setdocmeta!(ContinuousTransitionMessagePassingRules, :DocTestSetup, :(using ContinuousTransitionMessagePassingRules); recursive = true)
     doctest(ContinuousTransitionMessagePassingRules; manual = false)
 end
 
 @testitem "quality:rules" tags = [:quality] begin
     using ContinuousTransitionMessagePassingRules
-    import ForwardDiff
     using MessagePassingRulesBase: check_rules, check_rule_ambiguities
 
     # Every rule agrees with its node's declaration and with its algorithm's declared
@@ -66,7 +64,6 @@ end
 
 @testitem "quality:nodes" tags = [:quality] begin
     using ContinuousTransitionMessagePassingRules, MessagePassingRulesBase
-    import ForwardDiff
     using MessagePassingRulesBase: dependencies_spec, target_dependencies, extends_default_scheme, default_algorithm, Target
 
     @test CTransition === ContinuousTransition

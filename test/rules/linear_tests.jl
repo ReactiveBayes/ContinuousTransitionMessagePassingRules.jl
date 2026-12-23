@@ -1,6 +1,5 @@
 @testitem "rules:LinearContinuousTransition:reshape equivalence" tags = [:rules] begin
     using ContinuousTransitionMessagePassingRules, MessagePassingRulesTestUtils, MessagePassingRulesBase
-    import ForwardDiff
     using BayesBase, ExponentialFamily, Distributions, LinearAlgebra, StableRNGs
 
     rng = StableRNG(194)
@@ -52,7 +51,6 @@ end
 
 @testitem "rules:LinearContinuousTransition:promotion and Gaussian representations" tags = [:rules] begin
     using ContinuousTransitionMessagePassingRules, MessagePassingRulesTestUtils, MessagePassingRulesBase
-    import ForwardDiff
     using BayesBase, ExponentialFamily, Distributions, LinearAlgebra
 
     algorithm = LCTVMP(2, 3)
@@ -86,7 +84,6 @@ end
 
 @testitem "rules:LinearContinuousTransition:scratch ownership and allocations" tags = [:rules] begin
     using ContinuousTransitionMessagePassingRules, MessagePassingRulesBase
-    import ForwardDiff
     using BayesBase, ExponentialFamily, LinearAlgebra
     using MessagePassingRulesBase: Target, ClusterTarget, RuleContext, NoAnnotations,
         find_message_rule, find_marginal_rule, rule_scratch, execute_rule
@@ -141,7 +138,6 @@ end
 
 @testitem "rules:LinearContinuousTransition:independent identities" tags = [:rules] begin
     using ContinuousTransitionMessagePassingRules, MessagePassingRulesBase
-    import ForwardDiff
     using BayesBase, ExponentialFamily, Distributions, LinearAlgebra
 
     algorithm = LCTVMP(2, 3)
@@ -173,7 +169,6 @@ end
 
 @testitem "rules:LinearContinuousTransition:dimensions" tags = [:rules] begin
     using ContinuousTransitionMessagePassingRules, MessagePassingRulesBase, ExponentialFamily, LinearAlgebra
-    import ForwardDiff
 
     normal(d) = MvNormalMeanCovariance(zeros(d), Matrix(1.0I, d, d))
     noise(d) = Wishart(d + 2.0, Matrix(1.0I, d, d))
