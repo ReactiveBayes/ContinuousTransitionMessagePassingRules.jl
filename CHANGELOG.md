@@ -32,6 +32,8 @@ All notable changes to ContinuousTransitionMessagePassingRules.jl are documented
     snapshots of the inputs. One cached instance per node: a shared one stays correct but loses
     the speedup. The rules under a cached algorithm are declared impure, since they mutate it;
     without the cache they are pure.
+- A `CTVMP` prints as the call that builds it, with the keywords that differ from their
+  defaults: `CTVMP(f; linear = true, cache = true)`.
 - `benchmark/ctvmp.jl` times one iteration under each option; it reports the number of BLAS
   threads and does not set it.
 

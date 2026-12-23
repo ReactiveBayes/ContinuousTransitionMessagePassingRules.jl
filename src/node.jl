@@ -261,6 +261,22 @@ const CachedCTVMP = CTVMP{<:Any, <:Any, CTCache}
 
 gettransformation(algo::CTVMP) = algo.f
 
+# Printed as the call that builds it, with the keywords that differ from their defaults.
+function Base.show(io::IO, algo::CTVMP)
+    print(io, "CTVMP(")
+    # A function by its name (`#2` for an anonymous one), any other callable as it shows itself.
+    f = gettransformation(algo)
+    f isa Function ? print(io, nameof(f)) : show(io, f)
+    options = String[]
+    algo.backend == AutoForwardDiff() || push!(options, "backend = " * repr(algo.backend; context = io))
+    algo.linear === :declared && push!(options, "linear = true")
+    algo.linear === :detect && push!(options, "linear = :detect")
+    cached = algo.cache !== nothing
+    cached == (algo.backend isa AutoSparse) || push!(options, "cache = $cached")
+    isempty(options) || print(io, "; ", join(options, ", "))
+    return print(io, ")")
+end
+
 MessagePassingRulesBase.ispure(::Type{<:CachedCTVMP}) = false
 
 @define_factor_node(node = ContinuousTransition, type = Stochastic, interfaces = [:y, :x, :a, :W])

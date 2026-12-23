@@ -239,3 +239,19 @@ end
         end
     end
 end
+
+@testitem "rules:CTVMP:prints as the call that builds it" tags = [:rules] setup = [CTVMPOptions] begin
+    shown(algorithm) = sprint(show, algorithm)
+    @test shown(CTVMP(identity)) == "CTVMP(identity)"
+    @test shown(CTVMP(identity; linear = true, cache = true)) == "CTVMP(identity; linear = true, cache = true)"
+    @test shown(CTVMP(identity; cache = true)) == "CTVMP(identity; cache = true)"
+    # A sparse backend caches by default, so only turning the cache off is printed.
+    sparse = shown(CTVMP(identity; backend = sparse_backend(), linear = :detect))
+    @test startswith(sparse, "CTVMP(identity; backend = AutoSparse(") && endswith(sparse, ", linear = :detect)")
+    @test endswith(shown(CTVMP(identity; backend = sparse_backend(), cache = false)), ", cache = false)")
+    # A function by its name, anonymous or not, without its module.
+    @test shown(CTVMP(companion)) == "CTVMP(companion)"
+    @test startswith(shown(CTVMP(a -> reshape(a, 2, 2))), "CTVMP(#")
+    # The REPL's display is the same.
+    @test repr(MIME("text/plain"), CTVMP(identity; linear = true)) == "CTVMP(identity; linear = true)"
+end
