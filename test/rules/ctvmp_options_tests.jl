@@ -142,6 +142,17 @@ end
     @test eltype(mean(iteration(algorithm, in32).joint)) === Float32
 end
 
+@testitem "rules:CTVMP:the cache tracks changes to a point mass" tags = [:rules] setup = [CTVMPOptions] begin
+    algorithm = CTVMP(a -> reshape(a, 1, 1); cache = true)
+    a = [2]
+    q = (x = PointMass([3.0]), a = PointMass(a), W = PointMass([1.0;;]))
+    message() = getresult(call_message_update_rule(ContinuousTransition, :y; algorithm, q))
+
+    @test mean(message()) == [6.0]
+    a[1] = -1
+    @test mean(message()) == [-3.0]
+end
+
 @testitem "rules:CTVMP:the Jacobian by its entries, and validation" tags = [:rules] setup = [CTVMPOptions] begin
     import DifferentiationInterface, SparseArrays
     using ContinuousTransitionMessagePassingRules: CTJacobian, ADTypes
@@ -280,4 +291,64 @@ end
         end
         @test algorithm.cache.version == 1 # One kernel, built at the first call and reused.
     end
+end
+
+@testitem "rules:CTVMP:the cache respects changes in precision" tags = [:rules] setup = [CTVMPOptions] begin
+    # Equal values at another precision are another input: the entries built for one must not
+    # answer for the other.
+    algorithm = CTVMP(a -> reshape(a, 1, 1); cache = true)
+    qa = MvNormalMeanCovariance(Float32[0], Float32[1.1;;])
+    for T in (Float32, Float64)
+        state = MvNormalMeanCovariance(T[1], T[1;;])
+        W = PointMass(T[1.3f0;;])
+        x = getresult(call_message_update_rule(ContinuousTransition, :x; algorithm, q = (y = state, a = qa, W = W)))
+        @test precision(x) == mean(W) * cov(qa)
+        noise = getresult(call_message_update_rule(ContinuousTransition, :W; algorithm, q = (y = state, x = state, a = qa)))
+        @test eltype(noise.invS) === T
+    end
+end
+
+@testitem "rules:CTVMP:local sparsity follows the evaluation point" tags = [:rules] setup = [CTVMPOptions] begin
+    # The pattern of a local detector holds at one point only: it is neither reused at another
+    # q(a) nor taken as a proof that f is affine.
+    backend = AutoSparse(
+        AutoForwardDiff();
+        sparsity_detector = SparseConnectivityTracer.TracerLocalSparsityDetector(),
+        coloring_algorithm = SparseMatrixColorings.GreedyColoringAlgorithm(),
+    )
+    f(a) = [a[1] > 0 ? a[1] : zero(a[1]);;]
+    for linear in (false, :detect)
+        algorithm = CTVMP(f; backend, linear)
+        for μ in (2.0, -2.0, -0.5)
+            q = (y = PointMass([1.0]), a = MvNormalMeanCovariance([μ], [1.0;;]), W = PointMass([1.0;;]))
+            message(algo) = getresult(call_message_update_rule(ContinuousTransition, :x; algorithm = algo, q))
+            @test params(message(algorithm)) == params(message(CTVMP(f)))
+        end
+    end
+end
+
+@testitem "rules:CTVMP:a local sparsity pattern is not reused at another point" tags = [:rules] setup = [CTVMPOptions] begin
+    # The matrix depends on a[2] only where a[1] < 0. A local detector sees no dependence where
+    # a[1] > 0, and a pattern kept from there would drop the derivative everywhere else.
+    f(a) = [a[1] < 0 ? a[2] : zero(a[2]);;]
+    backend = AutoSparse(
+        AutoForwardDiff();
+        sparsity_detector = SparseConnectivityTracer.TracerLocalSparsityDetector(),
+        coloring_algorithm = SparseMatrixColorings.GreedyColoringAlgorithm(),
+    )
+    q = (y = PointMass([1.0]), a = MvNormalMeanCovariance([-2.0, 1.0], [1.0 0.0; 0.0 1.0]), W = PointMass([1.0;;]))
+    message(algorithm) = getresult(call_message_update_rule(ContinuousTransition, :x; algorithm, q))
+    @test params(message(CTVMP(f; backend))) == params(message(CTVMP(f)))
+end
+
+@testitem "rules:CTVMP:affine validation tolerates cancellation at the probe" tags = [:rules] setup = [CTVMPOptions] begin
+    # An affine f that vanishes at the probe leaves O(eps) rounding in `ct_apply`, which a
+    # relative tolerance alone rejects. A small-scale nonlinear f must still be rejected.
+    q = (y = PointMass([1.0]), a = MvNormalMeanCovariance([1.0, 2.0], [1.0 0.0; 0.0 1.0]), W = PointMass([1.0;;]))
+    message(algorithm) = getresult(call_message_update_rule(ContinuousTransition, :x; algorithm, q))
+    for f in (a -> [0.3 * a[1] + 0.1 * a[2] - 0.22;;], a -> [(2.1 * a[1] - 1.5 * a[2]) / 7;;])
+        @test all(isapprox.(params(message(CTVMP(f; linear = true))), params(message(CTVMP(f)))))
+    end
+    q1 = (y = PointMass([1.0]), a = MvNormalMeanCovariance([1.0], [1.0;;]), W = PointMass([1.0;;]))
+    @test_throws ArgumentError getresult(call_message_update_rule(ContinuousTransition, :x; algorithm = CTVMP(a -> [1.0e-12 * a[1]^2;;]; linear = true), q = q1))
 end
