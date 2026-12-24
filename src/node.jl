@@ -316,8 +316,7 @@ function ct_value_and_jacobian(algo::CTVMP, a)
     ct_check_backend(backend)
     # A local sparsity pattern is detected at `a` itself, every time.
     (algo.cache === nothing || !ct_reusable(backend)) && return DifferentiationInterface.value_and_jacobian(f, backend, a)
-    # Prepared at a generic point, not at zero, where a product such as a[1] * a[2] has no
-    # derivatives.
+    # Prepared once at a generic point away from zero for each input type and length.
     preparation = get!(() -> DifferentiationInterface.prepare_jacobian(f, backend, ct_probe(a)), algo.cache.preparations, (typeof(a), length(a)))
     return DifferentiationInterface.value_and_jacobian(f, preparation, backend, a)
 end

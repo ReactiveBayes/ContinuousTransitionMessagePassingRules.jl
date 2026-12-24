@@ -6,6 +6,21 @@ All notable changes to ContinuousTransitionMessagePassingRules.jl are documented
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-24
+
+### Fixed
+
+- `CTVMP` no longer reuses local sparsity patterns across evaluation points or treats an empty
+  local Hessian as proof that `f` is affine under `linear = :detect`. Only detectors known to be
+  global — `SparseConnectivityTracer.TracerSparsityDetector`, registered through a weak-dependency
+  extension — reuse their preparation and prove affinity; local detectors re-detect at each `q(a)`.
+- Cached `CTVMP` snapshot comparisons now check element types in addition to values, so reusing a
+  cached algorithm across precisions (such as `Float32` and `Float64`) no longer returns stale
+  uncertainty or residual entries of the previous precision.
+- `CTVMP` affine validation (`linear = true`) now scales an absolute tolerance by the magnitudes
+  of the offset and Jacobian, avoiding false rejections when an affine `f` cancels to zero at the
+  probe point.
+
 ## [1.3.0] - 2026-12-23
 
 ### Changed
@@ -100,7 +115,8 @@ The first release: the ContinuousTransition node, a transition through a matrix 
 [ReactiveMP](https://github.com/ReactiveBayes/ReactiveMP.jl) repository, whose history this
 repository keeps.
 
-[Unreleased]: https://github.com/ReactiveBayes/ContinuousTransitionMessagePassingRules.jl/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/ReactiveBayes/ContinuousTransitionMessagePassingRules.jl/compare/v1.3.1...HEAD
+[1.3.1]: https://github.com/ReactiveBayes/ContinuousTransitionMessagePassingRules.jl/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/ReactiveBayes/ContinuousTransitionMessagePassingRules.jl/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/ReactiveBayes/ContinuousTransitionMessagePassingRules.jl/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/ReactiveBayes/ContinuousTransitionMessagePassingRules.jl/releases/tag/v1.1.0

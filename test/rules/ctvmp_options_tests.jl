@@ -231,9 +231,9 @@ end
     @test algorithm.linear === before.linear && algorithm.cache === nothing
 end
 
-@testitem "rules:CTVMP:a sparse backend is prepared away from zero" tags = [:rules] setup = [CTVMPOptions] begin
-    # At a = 0 the derivatives of a[1] * a[2] vanish, and a local detector would leave them out of
-    # the pattern it prepares; the preparation is made at a generic point instead.
+@testitem "rules:CTVMP:sparse backends keep product derivatives" tags = [:rules] setup = [CTVMPOptions] begin
+    # At a = 0 the derivatives of a[1] * a[2] vanish: a global detector prepares once at a generic
+    # point away from zero, while a local detector detects its pattern at each evaluation point.
     f(a) = [a[1] * a[2] a[3]; a[4] a[2]]
     local_backend = AutoSparse(
         AutoForwardDiff();
