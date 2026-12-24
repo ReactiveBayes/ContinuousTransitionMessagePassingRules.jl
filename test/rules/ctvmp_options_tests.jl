@@ -326,3 +326,17 @@ end
         end
     end
 end
+
+@testitem "rules:CTVMP:a local sparsity pattern is not reused at another point" tags = [:rules] setup = [CTVMPOptions] begin
+    # The matrix depends on a[2] only where a[1] < 0. A local detector sees no dependence where
+    # a[1] > 0, and a pattern kept from there would drop the derivative everywhere else.
+    f(a) = [a[1] < 0 ? a[2] : zero(a[2]);;]
+    backend = AutoSparse(
+        AutoForwardDiff();
+        sparsity_detector = SparseConnectivityTracer.TracerLocalSparsityDetector(),
+        coloring_algorithm = SparseMatrixColorings.GreedyColoringAlgorithm(),
+    )
+    q = (y = PointMass([1.0]), a = MvNormalMeanCovariance([-2.0, 1.0], [1.0 0.0; 0.0 1.0]), W = PointMass([1.0;;]))
+    message(algorithm) = getresult(call_message_update_rule(ContinuousTransition, :x; algorithm, q))
+    @test params(message(CTVMP(f; backend))) == params(message(CTVMP(f)))
+end
