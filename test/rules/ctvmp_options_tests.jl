@@ -340,3 +340,15 @@ end
     message(algorithm) = getresult(call_message_update_rule(ContinuousTransition, :x; algorithm, q))
     @test params(message(CTVMP(f; backend))) == params(message(CTVMP(f)))
 end
+
+@testitem "rules:CTVMP:affine validation tolerates cancellation at the probe" tags = [:rules] setup = [CTVMPOptions] begin
+    # An affine f that vanishes at the probe leaves O(eps) rounding in `ct_apply`, which a
+    # relative tolerance alone rejects. A small-scale nonlinear f must still be rejected.
+    q = (y = PointMass([1.0]), a = MvNormalMeanCovariance([1.0, 2.0], [1.0 0.0; 0.0 1.0]), W = PointMass([1.0;;]))
+    message(algorithm) = getresult(call_message_update_rule(ContinuousTransition, :x; algorithm, q))
+    for f in (a -> [0.3 * a[1] + 0.1 * a[2] - 0.22;;], a -> [(2.1 * a[1] - 1.5 * a[2]) / 7;;])
+        @test all(isapprox.(params(message(CTVMP(f; linear = true))), params(message(CTVMP(f)))))
+    end
+    q1 = (y = PointMass([1.0]), a = MvNormalMeanCovariance([1.0], [1.0;;]), W = PointMass([1.0;;]))
+    @test_throws ArgumentError getresult(call_message_update_rule(ContinuousTransition, :x; algorithm = CTVMP(a -> [1.0e-12 * a[1]^2;;]; linear = true), q = q1))
+end

@@ -366,7 +366,9 @@ function ct_build_affine(algo::CTVMP, a)
     if algo.linear === :declared
         # A declared f that is not affine fails at the probe, a point off the basis vectors.
         probe = ct_probe(a)
-        isapprox(ct_apply(J, O, probe), f(probe); rtol = sqrt(eps(float(real(eltype(O)))))) ||
+        rtol = sqrt(eps(float(real(eltype(O)))))
+        atol = rtol * (LinearAlgebra.norm(O) + LinearAlgebra.norm(J.val))
+        isapprox(ct_apply(J, O, probe), f(probe); rtol, atol) ||
             throw(ArgumentError("CTVMP was given linear = true, but f is not affine in a"))
     end
     return (; J, O)
