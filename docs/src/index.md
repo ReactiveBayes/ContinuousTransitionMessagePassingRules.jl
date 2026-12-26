@@ -424,6 +424,14 @@ patches to assemble the needed moments. Explicit `q(x)` inputs take precedence o
 retained by an earlier `q(y)`. The group marginal itself grows linearly with the number of
 positions for an observed image, and as `nx b²` for a latent one.
 
+## Credits
+
+The whole package builds on Albert Podusenko's ([@albertpod](https://github.com/albertpod))
+formulation of the `ContinuousTransition` node and its variational rules, first implemented in
+ReactiveMP in [ReactiveMP.jl#309](https://github.com/ReactiveBayes/ReactiveMP.jl/pull/309).
+`LinearContinuousTransition` and `Conv2dContinuousTransition` are by Mykola Lukashchuk
+([@Nimrais](https://github.com/Nimrais)).
+
 ## API
 
 The node and its alias.
