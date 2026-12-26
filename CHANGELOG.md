@@ -6,6 +6,11 @@ All notable changes to ContinuousTransitionMessagePassingRules.jl are documented
 
 ## [Unreleased]
 
+### Added
+
+- A credits section in the README and the documentation: the package builds on Albert
+  Podusenko's formulation of `ContinuousTransition`, first implemented in ReactiveMP.jl#309.
+
 ## [1.3.1] - 2026-12-24
 
 ### Fixed
@@ -113,7 +118,7 @@ All notable changes to ContinuousTransitionMessagePassingRules.jl are documented
 
 The first release: the ContinuousTransition node, a transition through a matrix built from a vector, developed in the
 [ReactiveMP](https://github.com/ReactiveBayes/ReactiveMP.jl) repository, whose history this
-repository keeps.
+repository keeps from the port to ReactiveMP 7 on; the earlier history is in ReactiveMP.
 
 [Unreleased]: https://github.com/ReactiveBayes/ContinuousTransitionMessagePassingRules.jl/compare/v1.3.1...HEAD
 [1.3.1]: https://github.com/ReactiveBayes/ContinuousTransitionMessagePassingRules.jl/compare/v1.3.0...v1.3.1

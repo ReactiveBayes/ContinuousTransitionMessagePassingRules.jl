@@ -78,3 +78,9 @@ julia --project=benchmark benchmark/linear.jl
 julia --project=benchmark benchmark/conv2d.jl
 julia --project=benchmark benchmark/ctvmp.jl
 ```
+
+## Credits
+
+The whole package builds on Albert Podusenko's ([@albertpod](https://github.com/albertpod))
+formulation of the `ContinuousTransition` node and its variational rules, first implemented in
+ReactiveMP in [ReactiveMP.jl#309](https://github.com/ReactiveBayes/ReactiveMP.jl/pull/309).
