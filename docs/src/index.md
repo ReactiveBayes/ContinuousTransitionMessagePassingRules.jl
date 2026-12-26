@@ -429,8 +429,6 @@ positions for an observed image, and as `nx b²` for a latent one.
 The whole package builds on Albert Podusenko's ([@albertpod](https://github.com/albertpod))
 formulation of the `ContinuousTransition` node and its variational rules, first implemented in
 ReactiveMP in [ReactiveMP.jl#309](https://github.com/ReactiveBayes/ReactiveMP.jl/pull/309).
-`LinearContinuousTransition` and `Conv2dContinuousTransition` are by Mykola Lukashchuk
-([@Nimrais](https://github.com/Nimrais)).
 
 ## API
 
